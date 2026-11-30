@@ -22,6 +22,9 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
 
+      - name: Car Rules unit tests
+        run: gradle :rules:testDebugUnitTest --no-daemon
+
       - uses: actions/upload-artifact@v4
         with:
           name: CarAmbient-apk
@@ -41,3 +44,8 @@ jobs:
         with:
           name: QuizDuel-apk
           path: quiz/build/outputs/apk/debug/*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CarRules-apk
+          path: rules/build/outputs/apk/debug/*.apk

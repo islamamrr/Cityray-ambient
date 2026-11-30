@@ -161,6 +161,13 @@ Geely's launcher reads the provider at `content://com.geely.appstore.AppstorePro
 - **gbinder app intents** (`com.salat.gbinder.GET_INT_PROPERTY`, `LISTEN_PROPERTY_CHANGES`, ...). These only work when the gbinder app is installed. We don't need them, because we call the same API directly.
 - **gappstorage** and **BackFree** have nothing car-specific beyond the launcher provider above (`appInfo` and `recentPlay`).
 
+## Opening apps from the background (Car Rules), all GUESS until tested
+
+- Android 11 blocks `startActivity` from a background service unless the app holds "draw over other apps". Car Rules asks for it with `adb shell appops set dev.carapps.rules SYSTEM_ALERT_WINDOW allow`.
+- Idle detection: a 1×1 overlay with `FLAG_WATCH_OUTSIDE_TOUCH` gets `ACTION_OUTSIDE` for every touch elsewhere. Not yet checked against ECARX's launcher windows.
+- Keeping a service alive: foreground service + `dumpsys deviceidle whitelist` + `RUN_ANY_IN_BACKGROUND` appop + a 15-minute alarm. Whether ECARX's own memory cleaner respects these is unknown.
+- The car-switched-on rule reads ignition 0x200100 going to ON/DRIVING, or the first "on" in the 3 minutes after boot.
+
 ## Installing apps on the car
 
 - Islam installs with Kamel's in-car installer (`com.example.kamelauto`). It turns on network ADB from the head unit itself and installs APKs.
