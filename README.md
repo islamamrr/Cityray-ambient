@@ -49,3 +49,34 @@ A safecracking game where the car's steering wheel is the dial of a safe. Turn t
 - Park only: it pauses behind a "Shift to Park" screen when the car leaves P and steps aside on the shift. It only reads car data.
 
 GitHub Actions uploads it as the **Tumbler-apk** artifact.
+
+## Fog of War (`fog`)
+
+A map of the world under thick fog. The fog lifts only along the roads the car has actually driven, so over weeks the map fills in with your own city.
+
+- **Score:** total ground explored in km², what this drive added, and how much of the current view you've uncovered.
+- **Parked (gear P):** a normal map. Pan, zoom, **Follow me**, **Show all** (zoom to everything you've explored), turn recording on or off, and **Reset** (asks first).
+- **Driving (any other gear, or moving):** the map follows the car and ignores touches, the buttons disappear, and one big chip says **NEW GROUND** (amber) while you're lifting fog or **Known road** when you aren't. Nothing to read or tap.
+- **Records in the background** with a quiet notification, so it keeps working while navigation or music is on screen.
+- **Car data:** gear (CONFIRMED) decides parked vs driving; the car's speed (0x100100, OBSERVED) decides when to reveal, so GPS drift while standing still can't paint blobs. On a phone it falls back to GPS speed.
+- It only reads car data.
+
+GitHub Actions uploads it as the **FogOfWar-apk** artifact.
+
+### Maps and offline
+
+The base map is CARTO's dark "Dark Matter" style of OpenStreetMap, loaded through osmdroid. Every tile it downloads is kept in the app's storage (up to about 700 MB) and reused for a month, so anywhere you've already looked at shows with no signal. Somewhere you've never viewed shows as a dark grid until there's internet; the fog and your revealed roads still draw on top, and recording never needs internet.
+
+### Your location stays on the head unit
+
+The revealed map is a grid of ~17 m cells in `files/fog.bin`, in the app's private storage. Backups are off, nothing is uploaded, and the repo ignores `*.fog` and `fog.bin` files. Reset erases it.
+
+### Permissions
+
+The first launch asks for location. To let recording restart by itself after the head unit boots, Android 11 also needs background location, which the head unit has no screen for:
+
+```
+adb shell pm grant dev.carapps.fog android.permission.ACCESS_BACKGROUND_LOCATION
+```
+
+Without it, recording starts the next time you open the app.

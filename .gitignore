@@ -4,3 +4,7 @@ app/build/
 local.properties
 .idea/
 *.iml
+
+# Personal location data: never commit an exported fog file.
+*.fog
+fog.bin*
