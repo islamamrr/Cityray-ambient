@@ -83,3 +83,11 @@ A trivia game for two teams on the touch screen, in Arabic or English.
 - Park only: it pauses behind a "Shift to P" screen when the car leaves P.
 
 GitHub Actions uploads it as the **QuizDuel-apk** artifact.
+
+## Car Rules (`rules`)
+
+A background app that opens other apps by itself: Car Ambient after 90 s without a touch in Park, and Player when the car is switched on. Rules (idle time, car switched on, gear changes, with Park conditions, delays and "don't open over" lists) are set on its screen. It reads gear and ignition only.
+
+It needs a few one-time adb grants (draw over other apps, battery exemption). See [rules/README.md](rules/README.md) for the commands and for what is and isn't tested on the car yet.
+
+GitHub Actions uploads it as the **CarRules-apk** artifact.
