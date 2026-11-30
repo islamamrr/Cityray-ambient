@@ -31,6 +31,9 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon --stacktrace
 
+      - name: Fog of War unit tests
+        run: gradle :fog:testDebugUnitTest --no-daemon
+
       - uses: actions/upload-artifact@v4
         with:
           name: CarAmbient-apk
@@ -55,6 +58,11 @@ jobs:
         with:
           name: QuizDuel-apk
           path: quiz/build/outputs/apk/debug/*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FogOfWar-apk
+          path: fog/build/outputs/apk/debug/*.apk
 
       # Builds from main become the "player-latest" release, which the app checks for updates.
       - name: Publish Player release

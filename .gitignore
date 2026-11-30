@@ -5,3 +5,7 @@ local.properties
 .idea/
 *.iml
 player/src/main/assets/fonts/
+
+# Personal location data: never commit an exported fog file.
+*.fog
+fog.bin*
