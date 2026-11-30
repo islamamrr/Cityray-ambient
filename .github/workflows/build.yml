@@ -46,6 +46,16 @@ jobs:
           name: CarProbe-apk
           path: probe/build/outputs/apk/debug/*.apk
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tumbler-apk
+          path: tumbler/build/outputs/apk/debug/*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuizDuel-apk
+          path: quiz/build/outputs/apk/debug/*.apk
+
       # Builds from main become the "player-latest" release, which the app checks for updates.
       - name: Publish Player release
         if: github.ref == 'refs/heads/main'
