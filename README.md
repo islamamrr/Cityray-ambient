@@ -27,6 +27,26 @@ Showing what's playing needs notification access. If the car's settings screen h
 adb shell cmd notification allow_listener dev.carapps.ambient/dev.carapps.ambient.MediaListenerService
 ```
 
+---
+
+# Car Player
+
+A full-screen remote for whatever music app is playing (built around Spotify). It lives in the `player/` folder and builds as its own APK (`CarPlayer-apk` in the run's Artifacts).
+
+- **Now playing:** big cover, title, artist, seek bar, previous / play-pause / next. Colours come from the cover. Swipe the cover to skip, tap it to play or pause.
+- **App buttons:** extra buttons the music app publishes itself (for Spotify: like, shuffle, repeat), drawn with the app's own icons. Only shown if the app sends them.
+- **Lyrics:** from [LRCLIB](https://lrclib.net) (free, no account). Synced lyrics highlight the current line and scroll with the song; tap a line to jump there. Each song's lyrics are saved on the device, so they work offline after the first time.
+- **Up next:** the app's queue. The tab only appears when the app shares its queue.
+- **Debug:** tap the clock to see what the music app sends (cover size and link, queue pictures, app buttons).
+- **Play from cold:** with nothing playing, "Resume music" sends a play key to the last music app.
+- **Updates:** builds from `main` are published as the `player-latest` release. The app checks it on launch and shows an "Update" button next to the clock.
+
+It needs notification access too. If settings hide it:
+
+```
+adb shell cmd notification allow_listener dev.carapps.player/dev.carapps.player.MediaListenerService
+```
+
 ## Car data (`carlib`) and Car Probe (`probe`)
 
 `carlib` is a small shared library for reading car data on the Cityray head unit. It uses the ECARX car API that ships in the head unit's system image, and looks it up at runtime, so apps still run (without car data) on a phone.
