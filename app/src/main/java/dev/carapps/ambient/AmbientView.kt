@@ -2,6 +2,7 @@ package dev.carapps.ambient
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -16,8 +17,11 @@ import android.text.format.DateFormat
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
+import dev.carapps.ambient.scene.PixelFont
+import dev.carapps.ambient.scene.RoadTripScene
 import java.util.Calendar
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -26,7 +30,7 @@ import kotlin.math.sin
 
 /**
  * The whole ambient screen, drawn by hand on a Canvas.
- * Themes: 0 = Minimal, 1 = Gauge, 2 = Aurora.
+ * Themes: 0 = Minimal, 1 = Gauge, 2 = Aurora, 3 = Road trip (pixel art, see [RoadTripScene]).
  */
 class AmbientView(context: Context) : View(context) {
 
@@ -76,7 +80,31 @@ class AmbientView(context: Context) : View(context) {
         Palette(0xFF07090E.toInt(), 0xFFFFFFFF.toInt(), 0xFF5F6779.toInt(), 0xFFFF5A36.toInt(), 0x12FFFFFF, 0xFF161B27.toInt()),
         // Aurora
         Palette(0xFF040714.toInt(), 0xFFFFFFFF.toInt(), 0xFFB9C3E6.toInt(), 0xFF64FFDA.toInt(), 0x1FFFFFFF, 0x33FFFFFF),
+        // Road trip: a dark glassy card so it reads over the scene.
+        Palette(0xFF0B0E1A.toInt(), 0xFFF7F3EA.toInt(), 0xFFC9D2E6.toInt(), 0xFFFFD27A.toInt(), 0x9E0B0E1A.toInt(), 0x33FFFFFF),
     )
+
+    /** Outside temperature from the car, shown on the Road trip theme and used for its weather. */
+    var outsideTempC = Float.NaN
+        set(v) {
+            field = v
+            scene?.outsideTempC = v
+        }
+
+    /** The car's light sensor says it is dark. Dims the Road trip scene a little. */
+    var carSaysDark: Boolean? = null
+        set(v) {
+            field = v
+            scene?.carSaysDark = v
+        }
+
+    // Road trip: the scene is drawn small and scaled up by a whole number, without smoothing.
+    private var scene: RoadTripScene? = null
+    private var sceneBitmap: Bitmap? = null
+    private var sceneScale = 6
+    private val sceneDst = RectF()
+    private val pixelPaint = Paint() // no FILTER_BITMAP_FLAG: keep the pixels crisp
+    private val shadowPaint = Paint().apply { color = 0x6E10142A }
 
     private val thin = Typeface.create("sans-serif-thin", Typeface.NORMAL)
     private val light = Typeface.create("sans-serif-light", Typeface.NORMAL)
@@ -126,6 +154,19 @@ class AmbientView(context: Context) : View(context) {
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        if (w > 0 && h > 0) {
+            // About 180 scene pixels across a portrait screen (6x on a 1080-wide screen).
+            sceneScale = max(2, Math.round(min(w, h) / 180f))
+            val sw = (w + sceneScale - 1) / sceneScale
+            val sh = (h + sceneScale - 1) / sceneScale
+            scene = RoadTripScene(sw, sh).also {
+                it.outsideTempC = outsideTempC
+                it.carSaysDark = carSaysDark
+            }
+            sceneBitmap?.recycle()
+            sceneBitmap = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
+            sceneDst.set(0f, 0f, (sw * sceneScale).toFloat(), (sh * sceneScale).toFloat())
+        }
         blobRadius = max(w, h) * 0.55f
         val colors = intArrayOf(0xFF1DE9B6.toInt(), 0xFF7C4DFF.toInt(), 0xFF2979FF.toInt())
         blobShaders = Array(colors.size) { i ->
@@ -155,19 +196,26 @@ class AmbientView(context: Context) : View(context) {
 
         canvas.drawColor(p.bg)
         if (themeIndex == 2) drawAuroraBackground(canvas, w, h, now)
+        if (themeIndex == 3) drawRoadTripBackground(canvas, now, cal)
 
         // Burn-in protection: nudge everything a few pixels each minute.
         val minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
         val shift = u * 0.012f
-        val dx = (sin(minuteOfDay * 1.7) * shift).toFloat()
-        val dy = (cos(minuteOfDay * 1.3) * shift).toFloat()
+        var dx = (sin(minuteOfDay * 1.7) * shift).toFloat()
+        var dy = (cos(minuteOfDay * 1.3) * shift).toFloat()
+        if (themeIndex == 3) {
+            // Stay on the scene's pixel grid.
+            dx = Math.round(dx / sceneScale) * sceneScale.toFloat()
+            dy = Math.round(dy / sceneScale) * sceneScale.toFloat()
+        }
 
         canvas.save()
         canvas.translate(dx, dy)
         when (themeIndex) {
             0 -> drawMinimal(canvas, w, h, u, cal, p)
             1 -> drawGauge(canvas, w, h, u, cal, p)
-            else -> drawAuroraClock(canvas, w, h, u, cal, p)
+            2 -> drawAuroraClock(canvas, w, h, u, cal, p)
+            else -> drawPixelClock(canvas, w, h, u, cal, p)
         }
         drawMedia(canvas, w, h, u, p, dx, dy)
         canvas.restore()
@@ -175,10 +223,16 @@ class AmbientView(context: Context) : View(context) {
         if (dimmed) canvas.drawColor(0xA6000000.toInt())
         drawOverlays(canvas, w, h, u, now, p)
 
-        // Minimal only needs a redraw once a second; the animated themes run at ~30 fps.
+        // Minimal only needs a redraw once a second; Gauge and Aurora run at ~30 fps.
+        // Road trip moves in whole scene pixels, so 12 fps is as smooth as it can look.
         val animating = themeIndex != 0 || now < dotsUntil || now < messageUntil
+        val delay = when {
+            !animating -> 1000L - (now % 1000L)
+            themeIndex == 3 && now >= dotsUntil && now >= messageUntil -> 83L
+            else -> 33L
+        }
         removeCallbacks(tick)
-        postDelayed(tick, if (animating) 33L else 1000L - (now % 1000L))
+        postDelayed(tick, delay)
     }
 
     // ---------- Themes ----------
@@ -302,6 +356,45 @@ class AmbientView(context: Context) : View(context) {
         datePaint.color = p.sub
         datePaint.textSize = u * 0.05f
         c.drawText(dateText(cal), w / 2, cy + u * 0.11f, datePaint)
+    }
+
+    private fun drawRoadTripBackground(c: Canvas, now: Long, cal: Calendar) {
+        val sc = scene ?: return
+        val bmp = sceneBitmap ?: return
+        val hour = cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60.0 +
+            cal.get(Calendar.SECOND) / 3600.0
+        val offsetH = TimeZone.getDefault().getOffset(now) / 3_600_000.0
+        sc.render(now, hour, cal.get(Calendar.DAY_OF_YEAR), offsetH, cal.get(Calendar.DAY_OF_WEEK))
+        bmp.setPixels(sc.pixels, 0, sc.w, 0, 0, sc.w, sc.h)
+        c.drawBitmap(bmp, null, sceneDst, pixelPaint)
+    }
+
+    private fun drawPixelClock(c: Canvas, w: Float, h: Float, u: Float, cal: Calendar, p: Palette) {
+        val s = sceneScale
+        // Each font pixel is a whole number of scene pixels, so the clock sits on the same grid.
+        val block = max(1, Math.round(u * 0.028f / s)) * s
+        val text = timeText(cal)
+        val tw = PixelFont.width(text) * block
+        val x0 = ((w - tw) / 2f / s).toInt() * s.toFloat()
+        val y0 = (h * 0.25f / s).toInt() * s.toFloat()
+        val b = block.toFloat()
+        PixelFont.forEachPixel(text) { col, row ->
+            c.drawRect(x0 + col * b + s, y0 + row * b + s, x0 + col * b + b + s, y0 + row * b + b + s, shadowPaint)
+        }
+        fill.shader = null
+        fill.color = p.text
+        PixelFont.forEachPixel(text) { col, row ->
+            c.drawRect(x0 + col * b, y0 + row * b, x0 + col * b + b, y0 + row * b + b, fill)
+        }
+
+        datePaint.typeface = medium
+        datePaint.color = 0xEEFFFFFF.toInt()
+        datePaint.textSize = u * 0.04f
+        datePaint.setShadowLayer(1f, s / 2f, s / 2f, 0x99101428.toInt())
+        val temp = outsideTempC
+        val date = if (temp.isNaN()) dateText(cal) else dateText(cal) + "  ·  " + Math.round(temp) + "°"
+        c.drawText(date, w / 2, y0 + PixelFont.HEIGHT * b + u * 0.08f, datePaint)
+        datePaint.clearShadowLayer()
     }
 
     // ---------- Now playing ----------
@@ -440,7 +533,7 @@ class AmbientView(context: Context) : View(context) {
             for (i in 0 until THEME_COUNT) {
                 fill.color = p.text
                 fill.alpha = if (i == themeIndex) 230 else 70
-                c.drawCircle(w / 2 + (i - 1) * u * 0.04f, y, u * 0.009f, fill)
+                c.drawCircle(w / 2 + (i - (THEME_COUNT - 1) / 2f) * u * 0.04f, y, u * 0.009f, fill)
             }
             fill.alpha = 255
             smallPaint.textAlign = Paint.Align.CENTER
@@ -519,7 +612,7 @@ class AmbientView(context: Context) : View(context) {
         TextUtils.ellipsize(text, paint, maxWidth, TextUtils.TruncateAt.END).toString()
 
     companion object {
-        const val THEME_COUNT = 3
-        private val THEME_NAMES = arrayOf("Minimal", "Gauge", "Aurora")
+        const val THEME_COUNT = 4
+        private val THEME_NAMES = arrayOf("Minimal", "Gauge", "Aurora", "Road trip")
     }
 }

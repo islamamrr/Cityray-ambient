@@ -2,7 +2,8 @@
 
 A full-screen ambient clock for the Geely Cityray's vertical 13" screen, with a now-playing card.
 
-- **Themes:** Minimal, Gauge, Aurora. Swipe left or right to switch.
+- **Themes:** Road trip (the default), Minimal, Gauge, Aurora. Swipe left or right to switch.
+- **Road trip:** a pixel-art car drives through a slowly changing world under a chunky pixel clock. The sky follows the real time with sunrise and sunset for Cairo's date, stars and the moon in its real phase. The landscape changes every 20 minutes (desert with pyramids, the Nile, the coast, the city, green hills), the weather every half hour, and a small event crosses the sky every few minutes (birds, a plane, a balloon, a shooting star, a satellite, and rarer surprises). The car's outside temperature is shown and steers the weather (no rain on hot days, snow near freezing, breath from the exhaust when it's cold), and the car's day / night signal dims the scene. It draws at 12 fps into a small bitmap that is scaled up, so it stays light on the CPU. Previews: `docs/road-trip/`; to render your own, `cd tools/scene-preview && gradle run --args="out"`.
 - **Dim:** double-tap anywhere outside the music controls.
 - **Now playing:** shows title, artist and art from whichever app is playing, with previous / play-pause / next.
 - **Park aware:** on the Cityray, shifting out of Park sends the app to the background, so the car's normal screen comes back.

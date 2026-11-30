@@ -17,6 +17,7 @@ class MainActivity : Activity() {
     private lateinit var ambient: AmbientView
     private lateinit var media: MediaWatcher
     private lateinit var park: ParkWatcher
+    private lateinit var outside: OutsideWatcher
     private var lastGear = CarDecode.Gear.UNKNOWN
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,7 +27,8 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("ambient", MODE_PRIVATE)
 
         ambient = AmbientView(this)
-        ambient.themeIndex = prefs.getInt("theme", 0)
+        // Road trip is the default look; a theme picked by swiping is remembered.
+        ambient.themeIndex = prefs.getInt("theme", 3)
         ambient.dimmed = prefs.getBoolean("dim", false)
         setContentView(ambient)
 
@@ -37,6 +39,11 @@ class MainActivity : Activity() {
                 moveTaskToBack(true)
             }
             lastGear = gear
+        }
+
+        outside = OutsideWatcher(this) { tempC, dark ->
+            ambient.outsideTempC = tempC
+            ambient.carSaysDark = dark
         }
 
         media = MediaWatcher(this) { np -> ambient.setNowPlaying(np, media.hasAccess()) }
@@ -67,12 +74,14 @@ class MainActivity : Activity() {
         hideSystemBars()
         media.start()
         park.start()
+        outside.start()
         ambient.invalidate()
     }
 
     override fun onPause() {
         media.stop()
         park.stop()
+        outside.stop()
         lastGear = CarDecode.Gear.UNKNOWN
         super.onPause()
     }
