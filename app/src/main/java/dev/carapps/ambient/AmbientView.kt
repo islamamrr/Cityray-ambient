@@ -19,6 +19,7 @@ import android.view.MotionEvent
 import android.view.View
 import dev.carapps.ambient.scene.PixelFont
 import dev.carapps.ambient.scene.RoadTripScene
+import dev.carapps.ambient.scene.Weather
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -41,6 +42,7 @@ class AmbientView(context: Context) : View(context) {
         fun onNext()
         fun onPrevious()
         fun onRequestAccess()
+        fun onOpenSettings()
     }
 
     private class Palette(
@@ -96,6 +98,26 @@ class AmbientView(context: Context) : View(context) {
         set(v) {
             field = v
             scene?.carSaysDark = v
+        }
+
+    /** The weather the Road trip scene shows, and a short note on where it came from. */
+    var weather = Weather.CLEAR
+        set(v) {
+            field = v
+            scene?.weather = v
+        }
+    var weatherSource = ""
+    var windKmh = 10f
+        set(v) {
+            field = v
+            scene?.windKmh = v
+        }
+
+    /** -1 for a changing landscape, otherwise one of RoadTripScene.DESERT..HILLS. */
+    var landscape = -1
+        set(v) {
+            field = v
+            scene?.landscapeOverride = v
         }
 
     // Road trip: the scene is drawn small and scaled up by a whole number, without smoothing.
@@ -155,13 +177,16 @@ class AmbientView(context: Context) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w > 0 && h > 0) {
-            // About 180 scene pixels across a portrait screen (6x on a 1080-wide screen).
-            sceneScale = max(2, Math.round(min(w, h) / 180f))
+            // About 360 scene pixels across a portrait screen (3x on a 1080-wide screen).
+            sceneScale = max(2, Math.round(min(w, h) / 360f))
             val sw = (w + sceneScale - 1) / sceneScale
             val sh = (h + sceneScale - 1) / sceneScale
             scene = RoadTripScene(sw, sh).also {
                 it.outsideTempC = outsideTempC
                 it.carSaysDark = carSaysDark
+                it.weather = weather
+                it.windKmh = windKmh
+                it.landscapeOverride = landscape
             }
             sceneBitmap?.recycle()
             sceneBitmap = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
@@ -224,11 +249,11 @@ class AmbientView(context: Context) : View(context) {
         drawOverlays(canvas, w, h, u, now, p)
 
         // Minimal only needs a redraw once a second; Gauge and Aurora run at ~30 fps.
-        // Road trip moves in whole scene pixels, so 12 fps is as smooth as it can look.
+        // Road trip moves the road one scene pixel per frame at 15 fps.
         val animating = themeIndex != 0 || now < dotsUntil || now < messageUntil
         val delay = when {
             !animating -> 1000L - (now % 1000L)
-            themeIndex == 3 && now >= dotsUntil && now >= messageUntil -> 83L
+            themeIndex == 3 && now >= dotsUntil && now >= messageUntil -> 66L
             else -> 33L
         }
         removeCallbacks(tick)
@@ -364,7 +389,11 @@ class AmbientView(context: Context) : View(context) {
         val hour = cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60.0 +
             cal.get(Calendar.SECOND) / 3600.0
         val offsetH = TimeZone.getDefault().getOffset(now) / 3_600_000.0
-        sc.render(now, hour, cal.get(Calendar.DAY_OF_YEAR), offsetH, cal.get(Calendar.DAY_OF_WEEK))
+        sc.musicPlaying = nowPlaying?.isPlaying == true
+        sc.render(
+            now, hour, cal.get(Calendar.DAY_OF_YEAR), offsetH, cal.get(Calendar.DAY_OF_WEEK),
+            cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH),
+        )
         bmp.setPixels(sc.pixels, 0, sc.w, 0, 0, sc.w, sc.h)
         c.drawBitmap(bmp, null, sceneDst, pixelPaint)
     }
@@ -372,14 +401,14 @@ class AmbientView(context: Context) : View(context) {
     private fun drawPixelClock(c: Canvas, w: Float, h: Float, u: Float, cal: Calendar, p: Palette) {
         val s = sceneScale
         // Each font pixel is a whole number of scene pixels, so the clock sits on the same grid.
-        val block = max(1, Math.round(u * 0.028f / s)) * s
+        val block = max(1, Math.round(u * 0.03f / s)) * s
         val text = timeText(cal)
         val tw = PixelFont.width(text) * block
         val x0 = ((w - tw) / 2f / s).toInt() * s.toFloat()
-        val y0 = (h * 0.25f / s).toInt() * s.toFloat()
+        val y0 = (h * 0.21f / s).toInt() * s.toFloat()
         val b = block.toFloat()
         PixelFont.forEachPixel(text) { col, row ->
-            c.drawRect(x0 + col * b + s, y0 + row * b + s, x0 + col * b + b + s, y0 + row * b + b + s, shadowPaint)
+            c.drawRect(x0 + col * b + 2 * s, y0 + row * b + 2 * s, x0 + col * b + b + 2 * s, y0 + row * b + b + 2 * s, shadowPaint)
         }
         fill.shader = null
         fill.color = p.text
@@ -392,7 +421,10 @@ class AmbientView(context: Context) : View(context) {
         datePaint.textSize = u * 0.04f
         datePaint.setShadowLayer(1f, s / 2f, s / 2f, 0x99101428.toInt())
         val temp = outsideTempC
-        val date = if (temp.isNaN()) dateText(cal) else dateText(cal) + "  ·  " + Math.round(temp) + "°"
+        val sb = StringBuilder(dateText(cal))
+        if (!temp.isNaN()) sb.append("  ·  ").append(Math.round(temp)).append("°")
+        if (weather != Weather.CLEAR || weatherSource.isNotEmpty()) sb.append("  ").append(weather.label)
+        val date = sb.toString()
         c.drawText(date, w / 2, y0 + PixelFont.HEIGHT * b + u * 0.08f, datePaint)
         datePaint.clearShadowLayer()
     }
@@ -404,13 +436,14 @@ class AmbientView(context: Context) : View(context) {
         playHit.setEmpty()
         nextHit.setEmpty()
         accessHit.setEmpty()
+        val top = h * if (themeIndex == 3) 0.705f else 0.66f
 
         if (!hasAccess) {
             smallPaint.textAlign = Paint.Align.CENTER
             smallPaint.typeface = light
-            smallPaint.textSize = u * 0.034f
+            smallPaint.textSize = u * 0.032f
             smallPaint.color = p.sub
-            val y = h * 0.80f
+            val y = top + u * 0.1f
             c.drawText("Tap here to show what's playing", w / 2, y, smallPaint)
             accessHit.set(w * 0.1f, y - u * 0.08f, w * 0.9f, y + u * 0.05f)
             accessHit.offset(dx, dy)
@@ -418,19 +451,24 @@ class AmbientView(context: Context) : View(context) {
         }
         val np = nowPlaying ?: return
 
-        val cardW = u * 0.86f
-        val cardH = u * 0.46f
+        // A compact card: cover on the left, title and artist, and small controls under them.
+        val cardW = u * 0.84f
+        val cardH = u * 0.25f
         val left = (w - cardW) / 2
-        val top = h * 0.64f
         rect.set(left, top, left + cardW, top + cardH)
+        val radius = u * 0.028f
         fill.shader = null
         fill.color = p.card
-        c.drawRoundRect(rect, u * 0.04f, u * 0.04f, fill)
+        c.drawRoundRect(rect, radius, radius, fill)
+        stroke.shader = null
+        stroke.strokeWidth = max(1.5f, u * 0.0018f)
+        stroke.color = 0x22FFFFFF
+        c.drawRoundRect(rect, radius, radius, stroke)
 
-        val pad = u * 0.045f
-        val artSize = u * 0.2f
+        val pad = u * 0.03f
+        val artSize = cardH - pad * 2
         artRect.set(rect.left + pad, rect.top + pad, rect.left + pad + artSize, rect.top + pad + artSize)
-        val corner = u * 0.025f
+        val corner = u * 0.018f
         val art = np.art
         if (art != null && !art.isRecycled) {
             c.save()
@@ -444,45 +482,54 @@ class AmbientView(context: Context) : View(context) {
             c.drawRoundRect(artRect, corner, corner, fill)
             smallPaint.textAlign = Paint.Align.CENTER
             smallPaint.typeface = light
-            smallPaint.textSize = artSize * 0.45f
+            smallPaint.textSize = artSize * 0.42f
             smallPaint.color = p.accent
-            c.drawText("♪", artRect.centerX(), artRect.centerY() + artSize * 0.16f, smallPaint)
+            c.drawText("♪", artRect.centerX(), artRect.centerY() + artSize * 0.15f, smallPaint)
         }
 
         val tx = artRect.right + pad
         val tw = rect.right - pad - tx
-        smallPaint.textAlign = Paint.Align.LEFT
-        smallPaint.typeface = medium
-        smallPaint.textSize = u * 0.026f
-        smallPaint.color = p.accent
-        c.drawText(fit(np.appLabel.uppercase(Locale.getDefault()), smallPaint, tw), tx, artRect.top + u * 0.035f, smallPaint)
-
+        val eqW = if (np.isPlaying) u * 0.05f else 0f
         titlePaint.typeface = medium
-        titlePaint.textSize = u * 0.05f
+        titlePaint.textSize = u * 0.044f
         titlePaint.color = p.text
-        c.drawText(fit(np.title, titlePaint, tw), tx, artRect.top + u * 0.105f, titlePaint)
+        c.drawText(fit(np.title, titlePaint, tw - eqW), tx, artRect.top + u * 0.045f, titlePaint)
 
         artistPaint.typeface = light
-        artistPaint.textSize = u * 0.038f
+        artistPaint.textSize = u * 0.033f
         artistPaint.color = p.sub
-        c.drawText(fit(np.artist, artistPaint, tw), tx, artRect.top + u * 0.16f, artistPaint)
+        c.drawText(fit(np.artist, artistPaint, tw), tx, artRect.top + u * 0.092f, artistPaint)
 
-        // Controls: big touch targets.
-        val cy = artRect.bottom + (rect.bottom - artRect.bottom) / 2
-        val cx = rect.centerX()
-        val gap = u * 0.2f
-        val s = u * 0.05f
-        drawPrev(c, cx - gap, cy, s, p)
-        drawPlayPause(c, cx, cy, s * 1.35f, np.isPlaying, p)
-        drawNext(c, cx + gap, cy, s, p)
+        if (np.isPlaying) drawEqualizer(c, rect.right - pad - eqW * 0.8f, artRect.top + u * 0.01f, eqW * 0.8f, u * 0.035f, p)
 
-        val hr = u * 0.09f
-        prevHit.set(cx - gap - hr, cy - hr, cx - gap + hr, cy + hr)
-        playHit.set(cx - hr, cy - hr, cx + hr, cy + hr)
-        nextHit.set(cx + gap - hr, cy - hr, cx + gap + hr, cy + hr)
+        // Controls: small icons, but generous touch targets.
+        val cy = artRect.bottom - u * 0.04f
+        val s = u * 0.032f
+        val gap = u * 0.12f
+        val px = tx + u * 0.04f
+        drawPrev(c, px, cy, s, p)
+        drawPlayPause(c, px + gap, cy, s * 1.3f, np.isPlaying, p)
+        drawNext(c, px + gap * 2, cy, s, p)
+
+        val hr = u * 0.06f
+        prevHit.set(px - hr, cy - hr, px + hr, cy + hr)
+        playHit.set(px + gap - hr, cy - hr, px + gap + hr, cy + hr)
+        nextHit.set(px + gap * 2 - hr, cy - hr, px + gap * 2 + hr, cy + hr)
         prevHit.offset(dx, dy)
         playHit.offset(dx, dy)
         nextHit.offset(dx, dy)
+    }
+
+    /** Three little bars bouncing while music plays. */
+    private fun drawEqualizer(c: Canvas, x: Float, y: Float, w: Float, h: Float, p: Palette) {
+        val t = (System.currentTimeMillis() % 100_000L) / 1000.0
+        val bw = w / 5f
+        fill.color = p.accent
+        for (i in 0 until 3) {
+            val f = (0.35 + 0.65 * abs(sin(t * (2.1 + i * 0.7) + i * 1.3))).toFloat()
+            val bx = x + i * bw * 2
+            c.drawRect(bx, y + h * (1 - f), bx + bw, y + h, fill)
+        }
     }
 
     private fun drawPrev(c: Canvas, x: Float, y: Float, s: Float, p: Palette) {
@@ -557,47 +604,102 @@ class AmbientView(context: Context) : View(context) {
     private val gestures = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(e: MotionEvent): Boolean = true
 
-        override fun onSingleTapUp(e: MotionEvent): Boolean {
-            val l = listener ?: return false
-            when {
-                playHit.contains(e.x, e.y) -> l.onPlayPause()
-                prevHit.contains(e.x, e.y) -> l.onPrevious()
-                nextHit.contains(e.x, e.y) -> l.onNext()
-                accessHit.contains(e.x, e.y) -> l.onRequestAccess()
-                else -> return false
-            }
+        override fun onSingleTapUp(e: MotionEvent): Boolean = controlTap(e.x, e.y)
+
+        override fun onDoubleTap(e: MotionEvent): Boolean {
+            if (onControl(e.x, e.y)) return false
+            toggleDim()
             return true
         }
 
-        override fun onDoubleTap(e: MotionEvent): Boolean {
-            if (onControl(e)) return false
-            dimmed = !dimmed
-            listener?.onDimChanged(dimmed)
-            return true
+        override fun onLongPress(e: MotionEvent) {
+            listener?.onOpenSettings()
         }
 
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
             val start = e1 ?: return false
-            val dx = e2.x - start.x
-            val dy = e2.y - start.y
-            if (abs(dx) > abs(dy) && abs(dx) > width * 0.12f) {
-                themeIndex += if (dx < 0) 1 else -1
-                listener?.onThemeChanged(themeIndex)
-                dotsUntil = System.currentTimeMillis() + 2000L
-                invalidate()
-                return true
-            }
-            return false
+            return themeSwipe(e2.x - start.x, e2.y - start.y)
         }
     })
 
-    private fun onControl(e: MotionEvent): Boolean =
-        playHit.contains(e.x, e.y) || prevHit.contains(e.x, e.y) ||
-            nextHit.contains(e.x, e.y) || accessHit.contains(e.x, e.y)
+    private fun controlTap(x: Float, y: Float): Boolean {
+        val l = listener ?: return false
+        when {
+            playHit.contains(x, y) -> l.onPlayPause()
+            prevHit.contains(x, y) -> l.onPrevious()
+            nextHit.contains(x, y) -> l.onNext()
+            accessHit.contains(x, y) -> l.onRequestAccess()
+            else -> return false
+        }
+        return true
+    }
+
+    private fun themeSwipe(dx: Float, dy: Float): Boolean {
+        if (abs(dx) > abs(dy) && abs(dx) > width * 0.12f) {
+            themeIndex += if (dx < 0) 1 else -1
+            listener?.onThemeChanged(themeIndex)
+            dotsUntil = System.currentTimeMillis() + 2000L
+            invalidate()
+            return true
+        }
+        return false
+    }
+
+    private fun toggleDim() {
+        dimmed = !dimmed
+        listener?.onDimChanged(dimmed)
+    }
+
+    private fun onControl(x: Float, y: Float): Boolean =
+        playHit.contains(x, y) || prevHit.contains(x, y) || nextHit.contains(x, y) || accessHit.contains(x, y)
+
+    // Road trip handles touches itself, so taps are instant (no waiting to rule out a double
+    // tap) and the scene can be played with: tap things, swipe the road for a burst of speed.
+    private var downX = 0f
+    private var downY = 0f
+    private var downTime = 0L
+    private var longPressed = false
+    private val longPress = Runnable {
+        longPressed = true
+        listener?.onOpenSettings()
+    }
+
+    private fun roadTripTouch(e: MotionEvent): Boolean {
+        val slop = width * 0.03f
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = e.x; downY = e.y; downTime = System.currentTimeMillis()
+                longPressed = false
+                postDelayed(longPress, 650L)
+            }
+            MotionEvent.ACTION_MOVE -> if (abs(e.x - downX) > slop || abs(e.y - downY) > slop) removeCallbacks(longPress)
+            MotionEvent.ACTION_UP -> {
+                removeCallbacks(longPress)
+                if (longPressed) return true
+                val dx = e.x - downX
+                val dy = e.y - downY
+                if (abs(dx) < slop && abs(dy) < slop) {
+                    if (!controlTap(e.x, e.y)) {
+                        scene?.tap(e.x / sceneScale, e.y / sceneScale)
+                        invalidate()
+                    }
+                } else {
+                    val sc = scene
+                    if (sc != null && abs(dx) > abs(dy) && sc.isRoad(downY / sceneScale)) {
+                        sc.swipe(dx / sceneScale)
+                    } else {
+                        themeSwipe(dx, dy)
+                    }
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> removeCallbacks(longPress)
+        }
+        return true
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean =
-        gestures.onTouchEvent(event) || super.onTouchEvent(event)
+        if (themeIndex == 3) roadTripTouch(event) else gestures.onTouchEvent(event) || super.onTouchEvent(event)
 
     // ---------- Helpers ----------
 
