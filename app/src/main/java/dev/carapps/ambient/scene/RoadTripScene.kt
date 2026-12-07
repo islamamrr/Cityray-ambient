@@ -796,6 +796,8 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         val first = floor((off - 40) / cell).toInt()
         val last = floor((off + w + 40) / cell).toInt()
         val haze = 0.4f + weather.fog * 0.35f + weather.dust * 0.35f
+        drawSphinxes(off, haze)
+        drawQaitbay(off, haze)
         for (c in first..last) {
             val wx = c * cell + rnd(c, 120) * 40.0
             val (biome, edge) = biomeAndEdge(wx, v)
@@ -804,6 +806,7 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
             val col = shade(0x55627E, haze)
             val r = rnd(c, 121)
             when {
+                r < 0.14f -> drawCitadelMosque(x, col)
                 r < 0.35f -> { // mosque: dome and minaret
                     for (dy in 0..10) {
                         val hw = sqrt(max(0.0, 100.0 - dy * dy)).toInt()
@@ -825,6 +828,117 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
                     if (night > 0.4f && (t % 2.5) < 0.4) put(x, horizon - 78, 0xFF5050)
                 }
             }
+        }
+    }
+
+    /**
+     * The Citadel's great mosque on its hill: a big central dome stepping down through
+     * half-domes, and two very tall, very thin pencil minarets.
+     */
+    private fun drawCitadelMosque(x: Int, col: Int) {
+        val hill = mix(col, 0x000000, 0.08f)
+        for (dx in -30..30) {
+            val hh = (7 * cos(dx / 30.0 * PI / 2)).toInt()
+            for (k in 0..hh) put(x + dx, horizon - k, hill)
+        }
+        val base = horizon - 6
+        rect(x - 17, base - 12, x + 17, base, col)
+        // Wall on the hill.
+        for (dx in -26..26) if (dx % 4 != 0) put(x + dx, base - 1, col)
+        fun dome(cx: Int, cy: Int, r: Int) {
+            for (dy in 0..r) {
+                val hw = sqrt(max(0.0, (r * r - dy * dy).toDouble())).roundToInt()
+                for (dx in -hw..hw) put(cx + dx, cy - dy, col)
+            }
+        }
+        dome(x - 11, base - 12, 5)
+        dome(x + 11, base - 12, 5)
+        dome(x - 6, base - 15, 6)
+        dome(x + 6, base - 15, 6)
+        rect(x - 8, base - 18, x + 8, base - 12, col)
+        dome(x, base - 18, 9)
+        for (k in 1..4) put(x, base - 27 - k, col)
+        // Pencil minarets, each with two balconies and a sharp cone.
+        for (mx in intArrayOf(x - 21, x + 21)) {
+            rect(mx, base - 46, mx + 1, base, col)
+            rect(mx - 1, base - 30, mx + 2, base - 30, col)
+            rect(mx - 1, base - 40, mx + 2, base - 40, col)
+            for (k in 1..7) put(mx + (if (k < 4) 0 else 0), base - 46 - k, col)
+            put(mx + 1, base - 47, col); put(mx + 1, base - 48, col)
+            if (night > 0.4f) put(mx, base - 35, mix(col, 0x9CF0B0, 0.7f * night))
+        }
+        if (night > 0.4f) for (dx in -14..14 step 4) put(x + dx, base - 4, mix(col, 0xFFD58A, 0.6f * night))
+    }
+
+    /** The Sphinx lies in front of some of the pyramid groups, facing the road. */
+    private fun drawSphinxes(off: Double, haze: Float) {
+        val first = floor((off - 300) / 260).toInt()
+        val last = floor((off + w + 40) / 260).toInt()
+        for (cell in first..last) {
+            if (rnd(cell, 1) >= 0.65f || rnd(cell, 8) >= 0.6f) continue
+            val cx = cell * 260 + 70 + rnd(cell, 2) * 120.0
+            val half = 18 + floor(rnd(cell, 3) * 16.0)
+            val wx = cx - half - 12
+            val (biome, edge) = biomeAndEdge(wx, V_FAR)
+            if (biome != DESERT || edge < 100) continue
+            val x = (wx - off).roundToInt()
+            val body = shade(0xE2BA80, haze * 0.6f)
+            val lit = if (night < 0.6f) shade(0xF6DCA8, haze * 0.55f) else body
+            val dark = shade(0x8E6A48, haze * 0.65f)
+            val stripe = shade(0xB08A5E, haze * 0.65f)
+            val ground = shade(0x9C7450, haze * 0.7f)
+            sprite(SPHINX, x - 8, horizon + 8 - SPHINX.size, { ch ->
+                when (ch) { 'l' -> lit; 'b' -> body; 'd' -> dark; 'h' -> stripe; 'g' -> ground; else -> 0 }
+            })
+        }
+    }
+
+    private val SPHINX = arrayOf(
+        "..hhhh.....................",
+        ".hlllhh....................",
+        ".hlbbhhd...................",
+        "hhldbbhd...................",
+        "hhlbbbhd...................",
+        ".hlllbd..lllllllllll.......",
+        "..lbbbblllbbbbbbbbbbllll...",
+        "..lbbbbbbbbbbbbbbbbbbbbbbd.",
+        "..lbbbbbbbbbbbbbbbbbbbbbbbd",
+        "llllllbbbbbbbbbbbbbbbbbbbbd",
+        "bbbbbbbdbbbbbbbbbbbbbbbbbdd",
+        "gggggggggggggggggggggggggggg",
+    )
+
+    /** Qaitbay Citadel on some of the coastal headlands: a square keep with a small minaret. */
+    private fun drawQaitbay(off: Double, haze: Float) {
+        val first = floor((off - 80) / 360).toInt()
+        val last = floor((off + w + 80) / 360).toInt()
+        for (cell in first..last) {
+            if (rnd(cell, 5) >= 0.55f || rnd(cell, 9) >= 0.5f) continue
+            val wx = cell * 360 + 80 + rnd(cell, 6) * 200.0
+            val (biome, edge) = biomeAndEdge(wx, V_FAR)
+            if (biome != COAST || edge < 80) continue
+            val x = (wx - off).roundToInt()
+            val wall = shade(0xD9C8A4, haze * 0.7f)
+            val lit = if (night < 0.6f) shade(0xF2E4C4, haze * 0.6f) else wall
+            val dark = shade(0x9A8A6E, haze * 0.7f)
+            val top = horizon - 15
+            // Outer wall with round corner towers, the keep, crenellations.
+            rect(x - 18, top - 4, x + 18, top + 1, wall)
+            for (dx in -18..18 step 3) put(x + dx, top - 5, wall)
+            rect(x - 20, top - 6, x - 17, top + 1, wall); rect(x + 17, top - 6, x + 20, top + 1, wall)
+            rect(x - 8, top - 14, x + 8, top - 4, wall)
+            rect(x - 8, top - 14, x + 8, top - 14, lit)
+            for (dx in -8..8 step 2) put(x + dx, top - 15, wall)
+            rect(x - 9, top - 13, x - 9, top - 5, wall); rect(x + 9, top - 13, x + 9, top - 5, wall)
+            // Windows, lit at night.
+            for (dx in intArrayOf(-5, 0, 5)) {
+                val wc = if (night > 0.4f) mix(dark, 0xFFD58A, 0.6f * night) else dark
+                rect(x + dx, top - 10, x + dx, top - 8, wc)
+            }
+            // The little minaret on the keep.
+            rect(x - 1, top - 22, x, top - 15, wall)
+            rect(x - 2, top - 19, x + 1, top - 19, wall)
+            put(x, top - 23, wall); put(x - 1, top - 23, wall); put(x, top - 24, wall)
         }
     }
 
@@ -959,6 +1073,7 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
             val r = rnd(c, 51)
             when (biome) {
                 NILE -> {
+                    if (r in 0.6f..0.645f) drawTemple(sx, horizon - 1)
                     if (r < 0.6f) drawPalm(sx, horizon - 1, 12 + (rnd(c, 52) * 10).toInt(), 0.35f, c, 0.7)
                     if (r < 0.3f) drawPalm(sx + 9, horizon - 1, 9 + (rnd(c, 55) * 6).toInt(), 0.38f, c + 7, 0.6)
                     val r2 = rnd(c, 53)
@@ -981,6 +1096,44 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
                 }
             }
         }
+    }
+
+    /** A Luxor-style temple on the far bank: two pylon towers, a gate and an obelisk. */
+    private fun drawTemple(x: Int, baseY: Int) {
+        val haze = 0.4f + weather.fog * 0.3f + weather.dust * 0.3f
+        val stone = shade(0xC9A678, haze)
+        val lit = shade(0xE2C494, haze)
+        val dark = shade(0x9A7A58, haze)
+        val sunRight = sunX > x
+        // Pylons: tapering towers, 13 high, with a cornice on top.
+        for ((px0, dir) in arrayOf(x to 1, x + 20 to -1)) {
+            for (k in 0 until 13) {
+                val inset = k / 4
+                val l = px0 + if (dir == 1) inset else 0
+                val r = px0 + 9 - if (dir == -1) inset else 0
+                for (xx in l..r) {
+                    var c = stone
+                    if (night < 0.6f && ((sunRight && xx == r) || (!sunRight && xx == l))) c = lit
+                    if (k % 3 == 1 && xx in (l + 2)..(r - 2)) c = mix(c, 0x000000, 0.06f)
+                    put(xx, baseY - k, c)
+                }
+            }
+            val top = baseY - 13
+            rect(px0 + (if (dir == 1) 3 else 0), top, px0 + 9 - (if (dir == -1) 3 else 0), top, lit)
+        }
+        // The gate between them, lower, with a dark doorway.
+        rect(x + 9, baseY - 8, x + 20, baseY, stone)
+        rect(x + 9, baseY - 9, x + 20, baseY - 9, lit)
+        rect(x + 13, baseY - 5, x + 16, baseY, dark)
+        // Obelisk in front of the left pylon, with a gilded tip that catches the sun.
+        val ox = x - 4
+        for (k in 0 until 17) {
+            val hw = if (k < 6) 1 else 0
+            for (dx in -hw..hw + (if (k < 6) 0 else 1)) put(ox + dx, baseY - k, if (dx == 1 || (hw == 0 && dx == 0 && !sunRight)) dark else stone)
+        }
+        put(ox, baseY - 17, shade(0xF2D27A, haze * 0.6f))
+        put(ox + 1, baseY - 17, shade(0xE0BC60, haze * 0.6f))
+        put(ox, baseY - 18, shade(0xF2D27A, haze * 0.6f))
     }
 
     private fun drawPalm(x: Int, baseY: Int, hgt: Int, haze: Float, seed: Int, scale: Double) {
@@ -1241,7 +1394,7 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
                 COAST -> when {
                     r < 0.35f -> drawPalm(sx, roadTop - 1, 28 + (rnd(c, 81) * 12).toInt(), 0.05f, c, 1.5)
                     r < 0.5f -> drawUmbrella(sx, roadTop, c)
-                    c % 5 == 1 -> drawSign(sx, roadTop, c)
+                    c % 5 == 1 -> drawSign(sx, roadTop, c, biome)
                 }
                 HILLS -> {
                     if (r < 0.35f) drawTree(sx, roadTop, c)
@@ -1249,7 +1402,7 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
                     drawFencePost(sx + 22, roadTop)
                 }
             }
-            if (c % 9 == 4 && biome != COAST && edge > 60) drawSign(sx + 20, roadTop, c)
+            if (c % 9 == 4 && biome != COAST && edge > 60) drawSign(sx + 20, roadTop, c, biome)
             drawCritter(c, sx, biome, edge)
         }
         drawPoleWires(first, last, cell, off)
@@ -1430,11 +1583,19 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         }
     }
 
-    private val places = arrayOf("CAIRO", "GIZA", "ALEX", "SUEZ", "LUXOR", "ASWAN", "SIWA", "FAYOUM", "DAHAB", "HURGHADA")
+    /** Road-sign destinations that fit the landscape being driven through. */
+    private val places = arrayOf(
+        arrayOf("GIZA", "FAYOUM", "SIWA", "BAHARIYA"), // desert
+        arrayOf("LUXOR", "ASWAN", "MINYA", "SOHAG"), // Nile
+        arrayOf("ALEX", "ALAMEIN", "MATROUH", "RASHID"), // coast
+        arrayOf("CAIRO", "MAADI", "HELIOPOLIS", "ZAMALEK"), // city
+        arrayOf("DAHAB", "ST CATHERINE", "NUWEIBA", "TABA"), // hills
+    )
 
-    private fun drawSign(x: Int, baseY: Int, seed: Int) {
+    private fun drawSign(x: Int, baseY: Int, seed: Int, biome: Int) {
         val post = shade(0x8A8E96, 0.05f)
         val plate = shade(0x2E7A52, 0.05f)
+        val places = places[biome.coerceIn(0, 4)]
         val text = places[(rnd(seed, 85) * places.size).toInt() % places.size] + " " + (10 + (rnd(seed, 86) * 290).toInt())
         val tw = TinyFont.width(text)
         for (k in 1..12) { put(x, baseY - k, post); put(x + tw + 3, baseY - k, post) }

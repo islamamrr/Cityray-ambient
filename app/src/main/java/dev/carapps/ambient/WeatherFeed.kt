@@ -6,8 +6,6 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import dev.carapps.ambient.scene.Weather
@@ -37,11 +35,18 @@ class WeatherFeed(
     private var running = false
     private var busy = false
 
+    /** What happened on the last try, for the settings dialog. Empty until the first try. */
+    var status = ""
+        private set
+    private var failures = 0
+
     private val refresh = object : Runnable {
         override fun run() {
             if (!running) return
             fetch()
-            main.postDelayed(this, REFRESH_MS)
+            // After a failure try again soon (2, 4, 8 min, then every 20 min).
+            val next = if (failures == 0) REFRESH_MS else minOf(REFRESH_MS, RETRY_MS shl (failures - 1).coerceAtMost(3))
+            main.postDelayed(this, next)
         }
     }
 
@@ -67,38 +72,48 @@ class WeatherFeed(
         main.removeCallbacks(refresh)
     }
 
-    /** Fetch now, e.g. after the user turned live weather on. */
-    fun refreshNow() {
+    /** Fetch now, e.g. after the user turned live weather on or asked for a refresh. */
+    fun refreshNow(done: ((String) -> Unit)? = null) {
+        afterFetch = done
         main.removeCallbacks(refresh)
-        if (running) main.post(refresh)
+        if (!running) running = true
+        main.post(refresh)
     }
 
-    private fun online(): Boolean {
-        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return true
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    }
+    private var afterFetch: ((String) -> Unit)? = null
 
     private fun fetch() {
-        if (busy || !online()) return
+        if (busy) return
         busy = true
         val (lat, lon, place) = location()
         thread(name = "weather", isDaemon = true) {
-            val result = runCatching {
-                val q = String.format(Locale.US, "latitude=%.3f&longitude=%.3f", lat, lon)
-                val wx = JSONObject(get("https://api.open-meteo.com/v1/forecast?$q&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m"))
+            val outcome = runCatching {
+                val q = String.format(Locale.US, "latitude=%.2f&longitude=%.2f", lat, lon)
+                val wx = JSONObject(get("api.open-meteo.com/v1/forecast?$q&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m&timezone=auto"))
                     .getJSONObject("current")
                 var kind = Weather.fromWmo(wx.optInt("weather_code", 0), wx.optInt("cloud_cover", -1))
                 // Dust: above ~150 µg/m³ the sky over Cairo turns orange.
                 val dust = runCatching {
-                    JSONObject(get("https://air-quality-api.open-meteo.com/v1/air-quality?$q&current=dust"))
+                    JSONObject(get("air-quality-api.open-meteo.com/v1/air-quality?$q&current=dust"))
                         .getJSONObject("current").optDouble("dust", 0.0)
                 }.getOrDefault(0.0)
                 if (dust > 150 && !kind.wet && kind != Weather.SNOW) kind = Weather.DUST
                 Live(kind, wx.optDouble("temperature_2m", Double.NaN).toFloat(), wx.optDouble("wind_speed_10m", 10.0).toFloat(), System.currentTimeMillis(), place)
-            }.getOrNull()
+            }
+            val result = outcome.getOrNull()
             main.post {
                 busy = false
+                val time = clock(System.currentTimeMillis())
+                if (result == null) {
+                    failures++
+                    val e = outcome.exceptionOrNull()
+                    status = "failed at $time: " + (e?.javaClass?.simpleName ?: "error") + (e?.message?.let { " (${it.take(60)})" } ?: "")
+                } else {
+                    failures = 0
+                    status = "updated $time: ${result.weather.label}, ${result.tempC.let { if (it.isNaN()) "?" else Math.round(it).toString() }}°, ${result.place}"
+                }
+                afterFetch?.invoke(status)
+                afterFetch = null
                 if (result != null) {
                     prefs.edit()
                         .putLong("wx_at", result.fetchedAt)
@@ -113,7 +128,17 @@ class WeatherFeed(
         }
     }
 
-    private fun get(url: String): String {
+    /**
+     * HTTPS first. If that fails (a head unit with a wrong clock or old certificates can't do
+     * TLS), the same request over plain HTTP. Open-Meteo serves both.
+     */
+    private fun get(hostAndPath: String): String = try {
+        get1("https://$hostAndPath")
+    } catch (e: Exception) {
+        try { get1("http://$hostAndPath") } catch (_: Exception) { throw e }
+    }
+
+    private fun get1(url: String): String {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 8000
         c.readTimeout = 8000
@@ -125,6 +150,8 @@ class WeatherFeed(
             c.disconnect()
         }
     }
+
+    private fun clock(ms: Long) = java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(ms))
 
     private fun location(): Triple<Double, Double, String> {
         val lm = context.getSystemService(LocationManager::class.java)
@@ -143,6 +170,7 @@ class WeatherFeed(
 
     companion object {
         const val REFRESH_MS = 20 * 60 * 1000L
+        const val RETRY_MS = 2 * 60 * 1000L
         const val MAX_AGE_MS = 3 * 60 * 60 * 1000L
         const val CAIRO_LAT = 30.04
         const val CAIRO_LON = 31.24

@@ -185,11 +185,13 @@ class MainActivity : Activity() {
         val l = live
         val liveNote = when {
             !liveWeatherOn() -> "Off"
-            l != null -> "On (now: ${l.weather.label}, ${l.place})"
+            feed.status.isNotEmpty() -> "On, ${feed.status}"
+            l != null -> "On (${l.weather.label}, ${l.place})"
             else -> "On (no reading yet)"
         }
         val items = arrayOf(
             "Live weather online: $liveNote",
+            "Refresh weather now",
             "Weather when offline: $offlineLabel",
             "Landscape: " + (if (land < 0) "Changing every 20 min" else RoadTripScene.LANDSCAPE_NAMES[land]),
             "Dim the screen: " + (if (ambient.dimmed) "On" else "Off"),
@@ -205,9 +207,14 @@ class MainActivity : Activity() {
                         applyWeather()
                         showSettings()
                     }
-                    1 -> pickOfflineWeather()
-                    2 -> pickLandscape()
-                    3 -> {
+                    1 -> {
+                        if (!liveWeatherOn()) prefs.edit().putBoolean("live_weather", true).apply()
+                        android.widget.Toast.makeText(this, "Checking the weather…", android.widget.Toast.LENGTH_SHORT).show()
+                        feed.refreshNow { s -> android.widget.Toast.makeText(this, "Weather $s", android.widget.Toast.LENGTH_LONG).show() }
+                    }
+                    2 -> pickOfflineWeather()
+                    3 -> pickLandscape()
+                    4 -> {
                         ambient.dimmed = !ambient.dimmed
                         prefs.edit().putBoolean("dim", ambient.dimmed).apply()
                     }

@@ -98,6 +98,7 @@ fun crop(img: BufferedImage, file: File) {
 
 fun main(args: Array<String>) {
     val out = File(args.getOrElse(0) { "out" }); out.mkdirs()
+    if (args.getOrNull(1) == "landmarks") { landmarks(out, args.getOrNull(2)?.toDouble() ?: 15.5); return }
     val base = 1_765_000_000_000L
     val d = RoadTripScene.DESERT; val n = RoadTripScene.NILE; val c = RoadTripScene.COAST
     val ci = RoadTripScene.CITY; val hi = RoadTripScene.HILLS
