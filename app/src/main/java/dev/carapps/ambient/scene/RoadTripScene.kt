@@ -721,6 +721,7 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
             var col = 0
             var face = 0 // -1 shadowed side, 1 lit side
             var stone = false
+            var pyrH = 0.0
             when (biome) {
                 DESERT -> {
                     col = 0xD3A36A
@@ -732,8 +733,8 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
                             val d = abs(wx - pcx)
                             if (d < ph0) {
                                 val ph = floor(ph0 - d) + 1
-                                if (ph > hgt) {
-                                    hgt = ph; col = 0xE2BC80; stone = true
+                                if (ph > pyrH) {
+                                    pyrH = ph; stone = true
                                     face = if ((wx > pcx) == lightFromRight) 1 else -1
                                 }
                             }
@@ -762,16 +763,21 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
                     face = if ((slope < 0) == lightFromRight) 1 else -1
                 }
             }
-            val h2 = if (stone) haze * 0.6f else haze
-            var base = shade(col, h2)
-            if (face == 1 && night < 0.6f) base = mix(base, shade(0xFFF0D8, h2), if (stone) 0.3f else 0.12f)
-            if (face == -1) base = mix(base, shade(0x7E5E44, h2), if (biome == DESERT) 0.55f else 0.25f)
+            var base = shade(col, haze)
+            if (biome == HILLS && face == 1 && night < 0.6f) base = mix(base, shade(0xFFF0D8, haze), 0.12f)
+            if (biome == HILLS && face == -1) base = mix(base, shade(0x7E5E44, haze), 0.25f)
+            // Pyramids stand in front of the far dunes, lit on the side facing the sun.
+            var pyr = shade(0xE6C088, haze * 0.65f)
+            if (face == 1 && night < 0.6f) pyr = mix(pyr, shade(0xFFF2DA, haze * 0.6f), 0.25f)
+            if (face == -1) pyr = mix(pyr, shade(0x8A6444, haze * 0.65f), 0.5f)
+            if (pyrH > hgt) hgt = pyrH
             if (snowy && biome != CITY) base = mix(base, shade(0xF0F4FA, haze), 0.55f)
             val yTop = horizon - hgt.toInt()
             for (y in max(0, yTop) until midBase) {
-                var c = base
-                if (y == yTop && night < 0.6f) c = mix(base, skyHor, 0.35f)
-                if (stone && (horizon - y) % 4 == 0 && y > yTop) c = mix(c, 0x000000, 0.08f)
+                val inPyr = stone && horizon - y < pyrH
+                var c = if (inPyr) pyr else base
+                if (y == yTop && night < 0.6f) c = mix(c, skyHor, 0.3f)
+                if (inPyr && (horizon - y) % 4 == 0 && y > yTop) c = mix(c, 0x000000, 0.07f)
                 if (biome == HILLS && hgt > 36 && y < yTop + 7) c = shade(if (face == 1) 0xF2F6FA else 0xD6DEEA, haze * 0.8f)
                 if (biome == CITY && y > yTop && night > 0.35f && x % 3 == 0 && (y - yTop) % 4 == 2 && y < horizon) {
                     val lit = rnd(wx.toInt() * 131 + y, floor(t / 47 + rnd(wx.toInt(), 7) * 9).toInt()) < 0.32f
