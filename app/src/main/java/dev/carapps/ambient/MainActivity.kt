@@ -69,7 +69,7 @@ class MainActivity : Activity() {
         // Optionally leave the screen when the car shifts out of Park, so the driver sees the
         // normal UI. Only a P -> other change triggers it, so a wrong reading can't lock the app out.
         park = ParkWatcher(this) { gear ->
-            if (prefs.getBoolean("leave_on_drive", true) && lastGear == CarDecode.Gear.P && gear != CarDecode.Gear.P && gear != CarDecode.Gear.UNKNOWN) {
+            if (prefs.getBoolean("leave_on_drive", false) && lastGear == CarDecode.Gear.P && gear != CarDecode.Gear.P && gear != CarDecode.Gear.UNKNOWN) {
                 moveTaskToBack(true)
             }
             lastGear = gear
@@ -236,7 +236,7 @@ class MainActivity : Activity() {
             "Dim the screen: " + (if (ambient.dimmed) "On" else "Off"),
             "Prayer times: " + (if (prayersOn()) "On" else "Off"),
             "Today's prayer times",
-            "When I drive off: " + (if (prefs.getBoolean("leave_on_drive", true)) "Hide this screen" else "Keep showing it"),
+            "When I drive off: " + (if (prefs.getBoolean("leave_on_drive", false)) "Hide this screen" else "Keep showing it"),
             "Car signals (for testing)",
         )
         dialog()
@@ -270,7 +270,7 @@ class MainActivity : Activity() {
                         .joinToString("\n") { "${it.name}   ${clock(it.atMs)}" } + "\n\n" +
                         (prayers.status.ifEmpty { "Not downloaded yet; calculated on the head unit." }))
                     7 -> {
-                        prefs.edit().putBoolean("leave_on_drive", !prefs.getBoolean("leave_on_drive", true)).apply()
+                        prefs.edit().putBoolean("leave_on_drive", !prefs.getBoolean("leave_on_drive", false)).apply()
                         showSettings()
                     }
                     8 -> showText("Car signals", car.diagnostics())
