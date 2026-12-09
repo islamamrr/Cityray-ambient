@@ -113,6 +113,15 @@ class AmbientView(context: Context) : View(context) {
             scene?.windKmh = v
         }
 
+    /** What the real car is doing, mirrored by the Road trip car. Null on a phone. */
+    var car: CarWatcher.State? = null
+
+    /** A short line under the date, such as "Asr 14:42  ·  Trip 23 km". Empty hides it. */
+    var infoLine = ""
+
+    /** Seconds since the last call to prayer, or NaN. */
+    var prayerAge = Double.NaN
+
     /** -1 for a changing landscape, otherwise one of RoadTripScene.DESERT..HILLS. */
     var landscape = -1
         set(v) {
@@ -390,12 +399,50 @@ class AmbientView(context: Context) : View(context) {
             cal.get(Calendar.SECOND) / 3600.0
         val offsetH = TimeZone.getDefault().getOffset(now) / 3_600_000.0
         sc.musicPlaying = nowPlaying?.isPlaying == true
+        sc.albumArt = artPixels(nowPlaying?.art)
+        sc.prayerAge = prayerAge
+        val k = car
+        if (k != null) {
+            // In Park the scene keeps driving; in gear it follows the car and stops when it stops.
+            sc.carSpeedKmh = if (k.gear == dev.carapps.car.CarDecode.Gear.P) Float.NaN else k.speedKmh
+            sc.brakeOn = k.brake
+            sc.lowBeam = k.lowBeam
+            sc.highBeam = k.highBeam
+            sc.fogLights = k.fog
+            sc.reverseOn = k.reverse || k.gear == dev.carapps.car.CarDecode.Gear.R
+            sc.turnLeft = k.turnLeft
+            sc.turnRight = k.turnRight
+            sc.wipers = k.wipers
+            sc.windowFront = k.windowFront
+            sc.windowRear = k.windowRear
+            sc.horn = k.horn
+        }
         sc.render(
             now, hour, cal.get(Calendar.DAY_OF_YEAR), offsetH, cal.get(Calendar.DAY_OF_WEEK),
             cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH),
         )
         bmp.setPixels(sc.pixels, 0, sc.w, 0, 0, sc.w, sc.h)
         c.drawBitmap(bmp, null, sceneDst, pixelPaint)
+    }
+
+    private var artSource: Bitmap? = null
+    private var artCache: IntArray? = null
+
+    /** The cover shrunk to the billboard's size, recomputed only when the cover changes. */
+    private fun artPixels(art: Bitmap?): IntArray? {
+        if (art == null || art.isRecycled) { artSource = null; artCache = null; return null }
+        if (art === artSource) return artCache
+        artSource = art
+        artCache = runCatching {
+            val n = RoadTripScene.ART_SIZE
+            val small = Bitmap.createScaledBitmap(art, n, n, true)
+            val px = IntArray(n * n)
+            small.getPixels(px, 0, n, 0, 0, n, n)
+            if (small !== art) small.recycle()
+            for (i in px.indices) px[i] = px[i] and 0xFFFFFF
+            px
+        }.getOrNull()
+        return artCache
     }
 
     private fun drawPixelClock(c: Canvas, w: Float, h: Float, u: Float, cal: Calendar, p: Palette) {
@@ -426,6 +473,12 @@ class AmbientView(context: Context) : View(context) {
         if (weather != Weather.CLEAR || weatherSource.isNotEmpty()) sb.append("  ").append(weather.label)
         val date = sb.toString()
         c.drawText(date, w / 2, y0 + PixelFont.HEIGHT * b + u * 0.08f, datePaint)
+        if (infoLine.isNotEmpty()) {
+            datePaint.typeface = light
+            datePaint.textSize = u * 0.033f
+            datePaint.color = 0xDDFFFFFF.toInt()
+            c.drawText(infoLine, w / 2, y0 + PixelFont.HEIGHT * b + u * 0.135f, datePaint)
+        }
         datePaint.clearShadowLayer()
     }
 

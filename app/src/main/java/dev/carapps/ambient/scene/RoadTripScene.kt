@@ -8,6 +8,7 @@ import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sign
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -47,6 +48,32 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
     /** Music is playing: notes float out of the car's window and it bobs to the beat. */
     var musicPlaying = false
 
+    // ---------- The real car (all optional; unknown means the scene just drives on) ----------
+
+    /** Speed from the car in km/h, or NaN when unknown. At 0 the Cityray stops too. */
+    var carSpeedKmh = Float.NaN
+    var brakeOn = false
+    /** Dipped beam from the car, or null when unknown (then the lights follow the dark). */
+    var lowBeam: Boolean? = null
+    var highBeam = false
+    var fogLights = false
+    var reverseOn = false
+    /** The indicator lamps as the car reports them, already blinking. */
+    var turnLeft = false
+    var turnRight = false
+    /** 0 off, 1 slow or interval, 2 fast. */
+    var wipers = 0
+    /** How far the driver's and the rear-left windows are open, 0 closed to 1 fully open. */
+    var windowFront = 0f
+    var windowRear = 0f
+    var horn = false
+
+    /** Seconds since the last call to prayer, or NaN. The first minutes get a quiet glow. */
+    var prayerAge = Double.NaN
+
+    /** The playing song's cover, [ART_SIZE] x [ART_SIZE] RGB, for the roadside billboard. */
+    var albumArt: IntArray? = null
+
     /** -1 lets the landscape change every 20 minutes; otherwise one of [DESERT]..[HILLS]. */
     var landscapeOverride = -1
 
@@ -74,6 +101,10 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
     private var lastMs = 0L
     private var dist = Double.NaN     // road pixels travelled, drives scrolling
     private var boost = 0.0          // extra speed from swiping the road, decays
+    private var pace = 1.0           // follows the real car's speed: 0 stopped, 1 cruising
+    private var hornAt = -99.0
+    private var hornWas = false
+    private var lastWipe = -99.0
     private var s = 0.0              // dist / V_ROAD: "scroll seconds" for the layers
     private var hour = 12.0
     private var month = 1
@@ -126,7 +157,17 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         val dt = if (lastMs == 0L) 0.0 else ((epochMs - lastMs) / 1000.0).coerceIn(0.0, 0.25)
         lastMs = epochMs
         if (dist.isNaN()) dist = t * V_ROAD
-        dist += dt * V_ROAD * (1.0 + boost)
+        // Follow the real car: stop when it stops, pull away gently when it moves again.
+        val target = when {
+            carSpeedKmh.isNaN() -> 1.0
+            carSpeedKmh < 1f -> 0.0
+            else -> (0.45 + carSpeedKmh / 90.0).coerceIn(0.45, 1.6)
+        }
+        val rate = if (target < pace) (if (brakeOn) 1.4 else 0.7) else 0.35
+        pace = if (abs(target - pace) < rate * dt) target else pace + sign(target - pace) * rate * dt
+        if (horn && !hornWas) hornAt = t
+        hornWas = horn
+        dist += dt * V_ROAD * (pace + boost)
         boost *= exp(-dt / 1.3)
         if (boost < 0.02) boost = 0.0
         s = dist / V_ROAD
@@ -144,6 +185,7 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         drawSunAndMoon(hourOfDay, sunrise, sunset, epochMs)
         drawClouds()
         drawSkyEvents()
+        refreshEgg()
         drawEasterEggsSky()
         drawFarLayer()
         drawFarSpecials()
@@ -818,6 +860,7 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
                     rect(x + 15, horizon - 40, x + 19, horizon - 39, col)
                     put(x + 17, horizon - 51, col); put(x + 17, horizon - 52, col); put(x + 17, horizon - 53, col)
                     if (night > 0.4f) put(x + 17, horizon - 44, mix(col, 0x9CF0B0, 0.7f * night))
+                    if (prayerNow) adhan(x + 17, horizon - 44, c)
                 }
                 r < 0.45f -> { // a lotus tower
                     for (k in 0 until 70) {
@@ -866,8 +909,53 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
             for (k in 1..7) put(mx + (if (k < 4) 0 else 0), base - 46 - k, col)
             put(mx + 1, base - 47, col); put(mx + 1, base - 48, col)
             if (night > 0.4f) put(mx, base - 35, mix(col, 0x9CF0B0, 0.7f * night))
+            if (prayerNow) adhan(mx, base - 40, mx)
         }
         if (night > 0.4f) for (dx in -14..14 step 4) put(x + dx, base - 4, mix(col, 0xFFD58A, 0.6f * night))
+    }
+
+    private val prayerNow get() = !prayerAge.isNaN() && prayerAge in 0.0..PRAYER_SECONDS
+
+    /**
+     * The call to prayer: the minaret's balcony lamps glow green and soft rings spread from
+     * it, fading out over the first minutes.
+     */
+    private fun adhan(x: Int, y: Int, seed: Int) {
+        val fade = (1 - prayerAge / PRAYER_SECONDS).toFloat().coerceIn(0f, 1f)
+        val glow = 0x9CF0B0
+        for (dx in -1..1) put(x + dx, y, mix(get(x + dx, y), glow, 0.85f * fade))
+        for (dy in -2..2) for (dx in -3..3) if (dx * dx + dy * dy <= 9) blend(x + dx, y + dy, glow, 0.15f * fade)
+        for (k in 0..1) {
+            val r = ((t * 6 + k * 7 + seed) % 14) + 3
+            val a = 0.35f * fade * (1f - (r / 17f).toFloat())
+            for (j in -4..4) {
+                val th = j * 0.16
+                val px = (sin(th) * r).roundToInt()
+                val py = -(cos(th) * r * 0.6).roundToInt()
+                blend(x + px, y + py, 0xFFFFFF, a)
+            }
+        }
+    }
+
+    /** A small village mosque with one minaret, shown by the road around prayer time. */
+    private fun drawVillageMosque(x: Int, baseY: Int) {
+        val haze = 0.25f + weather.fog * 0.3f + weather.dust * 0.3f
+        val wall = shade(0xEEE6D6, haze)
+        val shadow = shade(0xC8BCA8, haze)
+        val dome = shade(0x7FB89A, haze)
+        rect(x, baseY - 7, x + 11, baseY, wall)
+        rect(x + 8, baseY - 7, x + 11, baseY, shadow)
+        for (dy in 0..3) {
+            val hw = sqrt(max(0.0, 16.0 - dy * dy)).toInt()
+            for (dx in -hw..hw) put(x + 5 + dx, baseY - 8 - dy, dome)
+        }
+        put(x + 5, baseY - 12, dome); put(x + 5, baseY - 13, shade(0xE8C860, haze))
+        rect(x + 3, baseY - 4, x + 4, baseY, shade(0x5A4A3A, haze))
+        rect(x + 13, baseY - 19, x + 14, baseY, wall)
+        rect(x + 12, baseY - 14, x + 15, baseY - 14, shadow)
+        put(x + 13, baseY - 20, dome); put(x + 14, baseY - 20, dome); put(x + 13, baseY - 21, dome)
+        put(x + 13, baseY - 22, shade(0xE8C860, haze))
+        adhan(x + 13, baseY - 15, x)
     }
 
     /** The Sphinx lies in front of some of the pyramid groups, facing the road. */
@@ -1071,6 +1159,10 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
             if (edge < 60) continue
             val sx = (wx - off).roundToInt()
             val r = rnd(c, 51)
+            if (prayerNow && biome != CITY) {
+                val band = when (biome) { NILE -> 0.66f; COAST -> 0.5f; HILLS -> 0.3f; else -> 0.16f }
+                if (r in band..band + 0.12f) drawVillageMosque(sx, if (biome == NILE || biome == COAST) horizon - 1 else midBase - 4)
+            }
             when (biome) {
                 NILE -> {
                     if (r in 0.6f..0.645f) drawTemple(sx, horizon - 1)
@@ -1403,6 +1495,7 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
                 }
             }
             if (c % 9 == 4 && biome != COAST && edge > 60) drawSign(sx + 20, roadTop, c, biome)
+            else if (c % 7 == 3 && musicPlaying && albumArt != null && biome != NILE && edge > 60) drawBillboard(sx + 14, roadTop)
             drawCritter(c, sx, biome, edge)
         }
         drawPoleWires(first, last, cell, off)
@@ -1604,6 +1697,27 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         TinyFont.draw(this, text, x + 2, baseY - 18, shade(0xF2F4F0, 0.05f))
     }
 
+    /** A roadside billboard showing the cover of the song that's playing. */
+    private fun drawBillboard(x: Int, baseY: Int) {
+        val art = albumArt ?: return
+        val n = ART_SIZE
+        val post = shade(0x5A5E66, 0.05f)
+        val frame = shade(0x2A2C34, 0.05f)
+        val top = baseY - 12 - n - 2
+        for (k in 1..12) { put(x + 4, baseY - k, post); put(x + n - 3, baseY - k, post) }
+        rect(x - 1, top, x + n, top + n + 1, frame)
+        val lit = night > 0.35f
+        for (yy in 0 until n) for (xx in 0 until n) {
+            val c = art[yy * n + xx]
+            put(x + xx, top + 1 + yy, if (lit) mix(c, 0x000000, 0.1f) else mul(c, mix(tint, 0xFFFFFF, 0.4f)))
+        }
+        if (lit) {
+            // Two little lamps lighting it from below.
+            put(x + 2, top + n + 2, 0xFFF0C0); put(x + n - 3, top + n + 2, 0xFFF0C0)
+            for (xx in 0 until n) blend(x + xx, top + n, 0xFFF0C0, 0.2f)
+        }
+    }
+
     private fun drawKmStone(x: Int, baseY: Int, seed: Int) {
         rect(x, baseY - 6, x + 4, baseY - 1, shade(0xEDEDEA, 0.05f))
         rect(x, baseY - 8, x + 4, baseY - 7, shade(0xC8443A, 0.05f))
@@ -1681,6 +1795,7 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
             else -> 0
         }
         val slow = kind == 4 || kind == 5
+        if (slow && pace < 0.5) return
         val dur = if (slow) 22.0 else 8.0
         val start = slot * TRAFFIC_SLOT + rnd(slot, 152) * (TRAFFIC_SLOT - dur - 1)
         val e = t - start
@@ -1772,22 +1887,34 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
 
         // Headlights at night, and a flash when tapped.
         val flash = hop != null && t - hop.start < 0.8 && ((t - hop.start) * 6).toInt() % 2 == 0
-        if (night > 0.35f || flash || weather.fog > 0f) {
+        val beamsOn = lowBeam ?: (night > 0.35f || weather.fog > 0f)
+        if (beamsOn || highBeam || flash) {
             val hy = top + Sprites.CAR_HEAD_Y + 1
-            val strength = if (flash) 0.55f else 0.3f * max(night, weather.fog * 0.6f)
-            for (dx in 1..80) {
-                val yA = hy - dx / 14
-                val yB = min(roadBottom - 1, hy + 1 + dx / 5)
-                for (y in yA..yB) blend(left + Sprites.CAR_HEAD_X + dx, y, 0xFFE4A6, strength * (1f - dx / 81f))
+            val dark = max(max(night, weather.fog * 0.6f), if (lowBeam == true) 0.35f else 0f)
+            val strength = when {
+                flash -> 0.55f
+                highBeam -> 0.45f * max(dark, 0.5f)
+                else -> 0.3f * dark
             }
+            val reach = if (highBeam) 130 else 80
+            for (dx in 1..reach) {
+                val yA = hy - dx / (if (highBeam) 9 else 14)
+                val yB = min(roadBottom - 1, hy + 1 + dx / 5)
+                for (y in yA..yB) blend(left + Sprites.CAR_HEAD_X + dx, y, 0xFFE4A6, strength * (1f - dx / (reach + 1f)))
+            }
+            if (fogLights) for (dx in 1..40) for (y in wheelBottom - 3..wheelBottom) blend(left + Sprites.CAR_HEAD_X + dx, y, 0xFFF0C0, 0.18f * (1f - dx / 41f))
             if (weather.wet) for (dx in 4..60 step 2) blend(left + Sprites.CAR_HEAD_X + dx, wheelBottom - 1, 0xFFE4A6, 0.25f * night)
         }
 
         val carLight = mix(tint, 0xFFFFFF, 0.5f) // the hero stays readable at night
         val glass = mix(mix(skyHor, 0x1B2238, 0.6f), 0x0E1220, night * 0.4f)
         val glassHi = mix(glass, 0xFFFFFF, 0.28f)
-        val head = if (night > 0.35f || flash) 0xFFF6D8 else mul(0xF4F0E0, carLight)
-        val tail = if (night > 0.35f) 0xFF3A3A else mul(0xC83030, carLight)
+        val head = if (beamsOn || highBeam || flash) 0xFFF6D8 else mul(0xF4F0E0, carLight)
+        val tail = when {
+            brakeOn -> 0xFF2020
+            beamsOn -> 0xFF3A3A
+            else -> mul(0xC83030, carLight)
+        }
         val pal = { ch: Char ->
             when (ch) {
                 'K' -> 0x1A1A24
@@ -1817,10 +1944,11 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         }
         sprite(Sprites.CAR, left, top, pal)
         if (snowy) for (dx in 18..47) put(left + dx, top - 1, 0xF4F7FF)
-        if (night > 0.35f) {
+        if (beamsOn) {
             blend(left + 4, top + 7, 0xFF3A3A, 0.45f)
             blend(left + 3, top + 7, 0xFF3A3A, 0.2f)
         }
+        drawCarSignals(left, top, wheelBottom)
         // Wheels that really turn.
         val ang = -(s * V_ROAD) / Sprites.CAR_WHEEL_R
         for (wx in Sprites.CAR_WHEELS) drawWheel(left + wx, top + Sprites.CAR_WHEEL_Y, ang, carLight)
@@ -1848,7 +1976,97 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
             }
         }
         if (hop != null && t - hop.start < 1.4) bubble(left + 40, top - 10, "BEEP!")
+        else if (t - hornAt < 1.4) {
+            bubble(left + 52, top - 10, "BEEP!")
+            // Sound rings from the front of the car.
+            val e = t - hornAt
+            for (k in 0..2) {
+                val r = ((e * 22 + k * 6) % 18).toInt() + 2
+                for (a in -3..3) blend(left + Sprites.CAR_W + r, top + 9 + a * r / 6, 0xFFFFFF, 0.5f * (1f - r / 20f))
+            }
+        }
         if (abductE in 0.0..10.0) drawAbductor(left + 33, top, abductE)
+    }
+
+    /** Brake and reverse lights, indicators, wipers and open windows, as the real car reports them. */
+    private fun drawCarSignals(left: Int, top: Int, wheelBottom: Int) {
+        // Brake lights: bright, with a soft red glow, and a reflection on a wet or dark road.
+        if (brakeOn) {
+            for (dy in -3..3) for (dx in -5..2) {
+                val d = sqrt((dx * dx + dy * dy).toDouble())
+                if (d < 5) blend(left + 7 + dx, top + 7 + dy, 0xFF2A2A, (0.3 * (1 - d / 5)).toFloat())
+            }
+            if (night > 0.35f || weather.wet) for (dx in -12..4) blend(left + 6 + dx, wheelBottom + 1, 0xFF3030, 0.25f * (1f - abs(dx + 4) / 17f))
+        }
+        if (reverseOn) {
+            put(left + 7, top + 8, 0xFFFFF2); put(left + 8, top + 8, 0xF2F2E8)
+            for (dx in 1..16) for (y in wheelBottom - 3..wheelBottom) blend(left + 6 - dx, y, 0xFFFFF0, 0.15f * (1f - dx / 17f))
+        }
+        // Indicators. The near side is ours; the far side's lamps show as a dimmer glow.
+        val amber = 0xFFA21C
+        if (turnLeft) {
+            put(left + 63, top + 8, amber); put(left + 64, top + 8, amber)
+            put(left + 6, top + 9, amber); put(left + 7, top + 9, amber)
+            blend(left + 65, top + 8, amber, 0.5f); blend(left + 5, top + 9, amber, 0.5f)
+        }
+        if (turnRight) {
+            blend(left + 62, top + 7, amber, 0.55f); blend(left + 63, top + 7, amber, 0.35f)
+            blend(left + 7, top + 6, amber, 0.55f); blend(left + 8, top + 6, amber, 0.35f)
+        }
+        // Windows: the glass slides down and shows the cabin, and the driver.
+        val cabin = mix(0x262A36, tint, 0.15f)
+        fun lower(x0: Int, x1: Int, f: Float) {
+            val rows = (f * 4 + 0.3f).toInt().coerceIn(0, 4)
+            for (r in 0 until rows) {
+                val y = top + 2 + r
+                for (x in x0..x1) {
+                    if (Sprites.CAR[2 + r].getOrNull(x).let { it == 'G' || it == 'g' }) put(left + x, y, cabin)
+                }
+            }
+            if (rows in 1..3) for (x in x0..x1) {
+                if (Sprites.CAR[2 + rows].getOrNull(x).let { it == 'G' || it == 'g' }) put(left + x, top + 2 + rows, mix(cabin, 0xFFFFFF, 0.35f))
+            }
+        }
+        if (windowRear > 0.05f) lower(16, 33, windowRear)
+        if (windowFront > 0.05f) {
+            lower(36, 53, windowFront)
+            // The driver: hair, face and, with the window right down, an elbow on the door.
+            val skin = mul(0xC89068, mix(tint, 0xFFFFFF, 0.5f))
+            val hair = 0x2A2020
+            val shown = (windowFront * 4 + 0.3f).toInt()
+            for (r in 0 until min(shown, 4)) {
+                val y = top + 2 + r
+                when (r) {
+                    0 -> { put(left + 41, y, hair); put(left + 42, y, hair); put(left + 43, y, hair) }
+                    1 -> { put(left + 41, y, hair); put(left + 42, y, skin); put(left + 43, y, skin); put(left + 44, y, skin) }
+                    2 -> { put(left + 42, y, skin); put(left + 43, y, skin); put(left + 44, y, skin) }
+                    else -> { put(left + 41, y, 0x3A5A8A); put(left + 42, y, 0x3A5A8A); put(left + 43, y, skin) }
+                }
+            }
+            if (windowFront > 0.8f) {
+                for (x in 44..48) put(left + x, top + 6, if (x < 47) 0x3A5A8A else skin)
+                put(left + 47, top + 5, skin)
+            }
+        }
+        // Wipers sweep the windscreen; in the rain the drops come back between sweeps.
+        if (wipers > 0) {
+            val period = if (wipers >= 2) 0.7 else 1.4
+            val ph = (t % period) / period
+            if (ph < 0.08) lastWipe = t
+            val a = (1 - cos(ph * 2 * PI)) / 2
+            val ex = (46 + a * 4).roundToInt()
+            val ey = (5 - a * 3).roundToInt()
+            line(left + 53, top + 5, left + ex, top + ey, 0x14141A)
+        }
+        if (weather.wet) {
+            val since = if (wipers > 0) t - lastWipe else 99.0
+            val n = (min(since * 5, 12.0) * weather.rain).toInt()
+            for (k in 0 until n) {
+                val x = 36 + (rnd(k, 97 + floor(lastWipe).toInt()) * 18).toInt()
+                val r = 2 + (rnd(k, 98) * 3).toInt()
+                if (Sprites.CAR[r].getOrNull(x).let { it == 'G' || it == 'g' } && windowFront < 0.3f) blend(left + x, top + r, 0xDDE8FF, 0.5f)
+            }
+        }
     }
 
     private fun drawWheel(cx: Int, cy: Int, ang: Double, light: Int) {
@@ -2007,21 +2225,29 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         val kind = if (nightNow) {
             when {
                 month == 12 && r < 0.3f -> EGG_SANTA
-                r < 0.25f -> EGG_ALIEN
-                r < 0.42f -> EGG_ASTRONAUT
-                r < 0.56f -> EGG_MOON_WINK
-                r < 0.7f -> EGG_CONSTELLATION
-                r < 0.84f && (biome == NILE || biome == HILLS) -> EGG_COW_BEAM
-                r < 0.92f && biome == DESERT -> EGG_PYRAMID_BEAM
+                r < 0.2f -> EGG_ALIEN
+                r < 0.32f -> EGG_ASTRONAUT
+                r < 0.42f -> EGG_MOON_WINK
+                r < 0.52f -> EGG_CONSTELLATION
+                // Local ones only where they belong: Giza's sound and light, Alexandria's fireworks.
+                r < 0.7f && biome == DESERT -> EGG_LIGHTSHOW
+                r < 0.7f && biome == COAST -> EGG_FIREWORKS
+                r < 0.82f && (biome == NILE || biome == HILLS) -> EGG_COW_BEAM
+                r < 0.88f && biome == DESERT -> EGG_PYRAMID_BEAM
                 else -> EGG_TWIN
             }
         } else {
             when {
-                r < 0.2f -> EGG_WHALE_CLOUD
-                r < 0.36f && biome == HILLS -> EGG_DINO
-                r < 0.52f && biome == DESERT -> EGG_MUMMY
-                r < 0.66f && biome == NILE -> EGG_NESSIE
-                r < 0.76f && biome == NILE -> EGG_DUCK
+                r < 0.15f -> EGG_WHALE_CLOUD
+                // Local ones only in their own landscape.
+                biome == HILLS && r < 0.3f -> EGG_DINO
+                biome == HILLS && r < 0.5f -> EGG_IBEX // Sinai
+                biome == DESERT && r < 0.33f -> EGG_MUMMY
+                biome == DESERT && r < 0.5f -> EGG_SANDBOARD // Siwa's dunes
+                biome == NILE && r < 0.36f -> EGG_CROC // Aswan
+                biome == NILE && r < 0.5f -> EGG_DUCK
+                biome == COAST && r < 0.5f -> EGG_DOLPHIN
+                biome == CITY && r < 0.5f -> EGG_BREAD // Cairo's bread bikes
                 r < 0.88f -> EGG_TWIN
                 else -> EGG_ALIEN
             }
@@ -2041,14 +2267,22 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         EGG_MUMMY -> 40.0
         EGG_SANTA -> 26.0
         EGG_CONSTELLATION -> 30.0
+        EGG_DOLPHIN, EGG_CROC, EGG_LIGHTSHOW, EGG_FIREWORKS -> 30.0
+        EGG_BREAD -> 24.0
+        EGG_IBEX -> 26.0
+        EGG_SANDBOARD -> 20.0
         EGG_TWIN -> TRAFFIC_SLOT * 2
         else -> 18.0
     }
 
-    private fun eggActive(kind: Int): Boolean {
+    private fun refreshEgg() {
         // The schedule only needs checking once a second.
         val sec = floor(t).toLong()
         if (sec != eggSecond) { eggSecond = sec; updateEgg() }
+    }
+
+    private fun eggActive(kind: Int): Boolean {
+        refreshEgg()
         return eggKind == kind && eggE <= eggDuration(kind) + 0.5
     }
 
@@ -2117,6 +2351,68 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         if ((t % 4.0) < 1.6) for (k in 0..5) { blend(x.roundToInt() + 14, y.roundToInt() - 14 - k, 0xFFFFFF, 0.6f); blend(x.roundToInt() + 12 + (k % 2) * 4, y.roundToInt() - 20, 0xFFFFFF, 0.5f) }
     }
 
+    private fun drawLocalEggsFar() {
+        val e = eggE
+        when (eggKind) {
+            EGG_LIGHTSHOW -> if (eggActive(EGG_LIGHTSHOW)) {
+                // Giza's sound and light show: the pyramids wash through colours, beams sweep the sky.
+                val off = s * V_FAR
+                val colors = intArrayOf(0x5A8CFF, 0xFF5AA0, 0x6AE0A0, 0xFFC84A, 0xB070FF)
+                val first = floor((off - 300) / 260).toInt()
+                val last = floor((off + w + 40) / 260).toInt()
+                for (cell in first..last) {
+                    if (rnd(cell, 1) >= 0.65f) continue
+                    val cx = cell * 260 + 70 + rnd(cell, 2) * 120.0
+                    val (biome, edge) = biomeAndEdge(cx, V_FAR)
+                    if (biome != DESERT || edge < 100) continue
+                    val half = 18 + floor(rnd(cell, 3) * 16.0)
+                    val x = (cx - off).roundToInt()
+                    val col = colors[Math.floorMod((e / 4).toInt() + cell, colors.size)]
+                    for (d in -half.toInt()..half.toInt()) {
+                        val hh = (half - abs(d)).toInt()
+                        for (k in 0..hh) blend(x + d, horizon - k, col, 0.28f)
+                    }
+                    for (b in 0..1) {
+                        val ang = sin(e * 0.6 + b * 2.1) * 0.5 + (if (b == 0) -0.25 else 0.25)
+                        for (k in 0 until 90) {
+                            val bx = x + (sin(ang) * k).roundToInt()
+                            val by = horizon - half.toInt() - (cos(ang) * k).roundToInt()
+                            blend(bx, by, colors[(b + 2 + (e / 4).toInt()) % colors.size], 0.16f * (1f - k / 90f))
+                        }
+                    }
+                }
+            }
+            EGG_FIREWORKS -> if (eggActive(EGG_FIREWORKS)) {
+                // Fireworks over Alexandria's bay.
+                val colors = intArrayOf(0xFFD27A, 0xFF7AA8, 0x9FE0FF, 0xB8F0A0, 0xFFFFFF)
+                for (k in 0..1) {
+                    val period = 2.6
+                    val n = floor((e + k * 1.3) / period).toInt()
+                    val age = (e + k * 1.3) - n * period
+                    val bx = (w * (0.4 + rnd(n * 2 + k, 301) * 0.5)).roundToInt()
+                    val by = (horizon - 40 - rnd(n * 2 + k, 302) * 50).roundToInt()
+                    val col = colors[(rnd(n * 2 + k, 303) * colors.size).toInt() % colors.size]
+                    if (age < 0.6) {
+                        val y = (horizon - (horizon - by) * (age / 0.6)).roundToInt()
+                        put(bx, y, col)
+                    } else {
+                        val r = (age - 0.6) * 20
+                        val a = (1 - (age - 0.6) / 2.0).toFloat().coerceAtLeast(0f)
+                        for (j in 0 until 22) {
+                            val th = j * PI * 2 / 22
+                            blend(bx + (cos(th) * r * 0.7).roundToInt(), by + (sin(th) * r * 0.7 + (age - 0.6) * (age - 0.6) * 3).roundToInt(), col, a * 0.5f)
+                            val px = bx + (cos(th) * r).roundToInt()
+                            val py = by + (sin(th) * r + (age - 0.6) * (age - 0.6) * 3).roundToInt()
+                            blend(px, py, col, a)
+                        }
+                        // Reflection on the water.
+                        blend(bx, horizon + 3 + (r / 3).toInt(), col, a * 0.3f)
+                    }
+                }
+            }
+        }
+    }
+
     private fun drawEasterEggsGround() {
         val e = eggE
         when (eggKind) {
@@ -2126,15 +2422,84 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
                 val frame = if ((t * 2).toInt() % 2 == 0) Sprites.MUMMY_A else Sprites.MUMMY_B
                 sprite(frame, x, midBase - 11, { ch -> if (ch == 'E') 0xE04040 else shade(0xE8DCC0, 0.2f) })
             }
-            EGG_NESSIE -> {
-                val x = (w * 0.8 - e * 6).roundToInt()
-                val c = shade(0x3A6A5A, 0.15f)
-                for (hump in 0 until 3) {
-                    val hx = x + hump * 9
-                    val hh = ((sin(e * 1.5 - hump) + 1) * 1.5).toInt() + 1
-                    for (k in 0 until hh) rect(hx - 2 + k / 2, midBase - 4 - k, hx + 2 - k / 2, midBase - 4 - k, c)
+            EGG_IBEX -> {
+                // A Sinai ibex on the hill crest, hopping now and then.
+                val x = (w * 0.86 - e * V_MID * pace).roundToInt()
+                val wx = x + s * V_MID
+                val hgt = (10 + 6 * sin(wx * 0.015) + 4 * sin(wx * 0.036 + 1)).toInt()
+                val hop = if ((e % 5.0) < 0.5) (sin((e % 5.0) / 0.5 * PI) * 4).toInt() else 0
+                val y = midBase - hgt - hop
+                val c = shade(0x8A6A48, 0.2f)
+                val horn = shade(0x4A3A2A, 0.2f)
+                rect(x, y - 4, x + 5, y - 3, c)
+                put(x, y - 2, c); put(x, y - 1, c); put(x + 5, y - 2, c); put(x + 5, y - 1, c)
+                put(x + 6, y - 5, c); put(x + 7, y - 5, c); put(x + 6, y - 4, c)
+                put(x + 6, y - 6, horn); put(x + 5, y - 7, horn); put(x + 4, y - 7, horn); put(x + 4, y - 6, horn)
+            }
+            EGG_CROC -> {
+                // A Nile crocodile drifting, eyes and snout above the water; now and then it yawns.
+                val x = (w * 0.85 - e * 4 * max(pace, 0.3)).roundToInt()
+                val y = midBase - 6
+                val c = shade(0x6E8C48, 0.1f)
+                val dark = shade(0x3A5228, 0.1f)
+                rect(x, y, x + 16, y + 1, c)
+                rect(x, y + 1, x + 16, y + 1, dark)
+                for (k in 0..3) put(x + 5 + k * 3, y - 1, dark)
+                put(x + 13, y - 1, c); put(x + 14, y - 1, c); put(x + 14, y - 2, 0xF2E070)
+                val yawn = (e % 9.0) in 5.0..6.6
+                if (yawn) {
+                    line(x - 1, y, x - 7, y - 5, c); line(x - 1, y - 1, x - 7, y - 6, c)
+                    line(x - 1, y + 1, x - 7, y + 1, c)
+                    for (k in 0..2) put(x - 3 - k * 2, y - 2 - k, 0xF4F0E0)
+                } else rect(x - 6, y, x - 1, y, c)
+                for (k in 0..6) blend(x + 18 + k * 2, y + 1, 0xFFFFFF, 0.25f)
+            }
+            EGG_DOLPHIN -> {
+                // Dolphins leaping out of the sea, one after another.
+                for (d in 0..1) {
+                    val ph = ((e + d * 1.1) % 3.2) / 1.4
+                    if (ph > 1) continue
+                    val bx = (w * 0.75 - e * 3 - d * 14).roundToInt() - (ph * 16).roundToInt()
+                    val by = midBase - 6
+                    val body = shade(0x8AA0B8, 0.08f)
+                    for (k in 0..6) {
+                        val q = (ph - k * 0.045).coerceIn(0.0, 1.0)
+                        val px = bx + (k * 1.6).roundToInt()
+                        val py = by - (sin(q * PI) * 9).roundToInt()
+                        put(px, py, body); put(px, py + 1, body); put(px, py + 2, mix(body, 0xFFFFFF, 0.4f))
+                    }
+                    put(bx + 4, by - (sin(ph * PI) * 9).roundToInt() - 1, body)
+                    if (ph < 0.12 || ph > 0.88) for (k in -2..2) blend(bx + 4 + k * 2, by + 1, 0xFFFFFF, 0.5f)
                 }
-                rect(x - 4, midBase - 10, x - 3, midBase - 4, c); rect(x - 6, midBase - 11, x - 3, midBase - 10, c)
+            }
+            EGG_BREAD -> {
+                // A baker's boy on a bicycle with a long tray of bread on his head.
+                val x = (w * 1.0 + 10 - e * (8 + 10 * pace)).roundToInt()
+                val y = roadTop - Sprites.BICYCLE.size
+                sprite(Sprites.BICYCLE, x, y, { ch ->
+                    when (ch) { 'P' -> shade(0xE8E2D4, 0.05f); 'K' -> 0x2A2A30; 'O' -> 0x26262C; else -> 0 }
+                })
+                val ty = y - 2 + (if (sin(t * 8) > 0) 0 else 1)
+                rect(x + 2, ty, x + 16, ty, shade(0x8A6A44, 0.05f))
+                for (k in 0..4) {
+                    val bx = x + 3 + k * 3
+                    rect(bx, ty - 2, bx + 1, ty - 1, shade(0xD8A860, 0.05f))
+                    put(bx, ty - 2, shade(0xEEC47E, 0.05f))
+                }
+                put(x + 8, ty + 1, shade(0xC89068, 0.05f))
+            }
+            EGG_SANDBOARD -> {
+                // Sandboarding down a dune, a plume of sand behind.
+                val run = e % 6.5
+                if (run < 4.5) {
+                    val p = run / 4.5
+                    val x = (w * 0.68 - p * 34).roundToInt()
+                    val y = (horizon - 10 + p * 12).roundToInt()
+                    val c = shade(0x3A3A48, 0.3f)
+                    put(x, y - 3, c); put(x, y - 2, shade(0xD84A3A, 0.3f)); put(x, y - 1, c)
+                    line(x - 2, y, x + 2, y + 1, shade(0x2E6AB8, 0.3f))
+                    for (k in 1..8) blend(x + 2 + k, y - (k % 3), shade(0xE8C890, 0.2f), 0.5f * (1f - k / 9f))
+                }
             }
             EGG_COW_BEAM -> {
                 val x = (w * 0.7).toInt()
@@ -2151,6 +2516,7 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
 
     /** Easter eggs that live behind the mid layer, so the hills hide part of them. */
     private fun drawEasterEggsFar() {
+        drawLocalEggsFar()
         eggActive(-2)
         val e = eggE
         if (eggKind == EGG_DINO) {
@@ -2341,7 +2707,8 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         const val TRAFFIC_SLOT = 24.0      // one vehicle on the far lane per slot, most of the time
         const val TRAIN_SLOT = 150.0
         const val DOG_SLOT = 170.0
-        const val EGG_SLOT = 300.0         // an easter egg every several minutes
+        const val EGG_SLOT = 300.0
+        const val PRAYER_SECONDS = 420.0    // how long the call to prayer glows         // an easter egg every several minutes
         private const val WEEK_MS = 7L * 86_400_000L
 
         // Scroll speeds in scene pixels per second: slow far away, steady on the road.
@@ -2378,7 +2745,7 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         private const val EGG_WHALE_CLOUD = 7
         private const val EGG_DINO = 8
         private const val EGG_MUMMY = 9
-        private const val EGG_NESSIE = 10
+        private const val EGG_CROC = 10
         private const val EGG_DUCK = 11
         private const val EGG_TWIN = 12
 
@@ -2394,6 +2761,15 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         private const val FX_TURBO = 9
 
         /** For previews: forces an easter egg by number. */
-        const val EGG_COUNT = 13
+        private const val EGG_DOLPHIN = 13
+        private const val EGG_BREAD = 14
+        private const val EGG_SANDBOARD = 15
+        private const val EGG_IBEX = 16
+        private const val EGG_LIGHTSHOW = 17
+        private const val EGG_FIREWORKS = 18
+        const val EGG_COUNT = 19
+
+        /** Size of [albumArt], in pixels on each side. */
+        const val ART_SIZE = 16
     }
 }

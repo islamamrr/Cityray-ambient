@@ -17,6 +17,7 @@ class Shot(
     val name: String, val biome: Int, val hour: Double, val weather: Weather = Weather.CLEAR,
     val temp: Float = 22f, val music: Boolean = false, val egg: Int = -1, val eggAge: Double = 5.0,
     val taps: List<Pair<Float, Float>> = emptyList(), val month: Int = 12,
+    val setup: (RoadTripScene) -> Unit = {},
 )
 
 fun scene(shot: Shot, epoch: Long, frames: Int = 30): RoadTripScene {
@@ -27,6 +28,7 @@ fun scene(shot: Shot, epoch: Long, frames: Int = 30): RoadTripScene {
     sc.landscapeOverride = shot.biome
     sc.forceEgg = shot.egg
     sc.forceEggAge = shot.eggAge
+    shot.setup(sc)
     // Run a few frames so taps and motion have something to show.
     for (i in 0 until frames) {
         if (i == frames - 8) shot.taps.forEach { (x, y) -> sc.tap(x, y) }
@@ -98,6 +100,7 @@ fun crop(img: BufferedImage, file: File) {
 
 fun main(args: Array<String>) {
     val out = File(args.getOrElse(0) { "out" }); out.mkdirs()
+    if (args.getOrNull(1) == "car") { carShots(out); return }
     if (args.getOrNull(1) == "landmarks") { landmarks(out, args.getOrNull(2)?.toDouble() ?: 15.5); return }
     val base = 1_765_000_000_000L
     val d = RoadTripScene.DESERT; val n = RoadTripScene.NILE; val c = RoadTripScene.COAST

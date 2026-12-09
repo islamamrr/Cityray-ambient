@@ -26,7 +26,9 @@ class MainActivity : Activity() {
     private lateinit var ambient: AmbientView
     private lateinit var media: MediaWatcher
     private lateinit var park: ParkWatcher
-    private lateinit var outside: OutsideWatcher
+    private lateinit var car: CarWatcher
+    private lateinit var trip: TripMeter
+    private lateinit var prayers: PrayerTimes
     private lateinit var feed: WeatherFeed
     private lateinit var prefs: SharedPreferences
     private var lastGear = CarDecode.Gear.UNKNOWN
@@ -37,6 +39,12 @@ class MainActivity : Activity() {
         override fun run() {
             applyWeather()
             main.postDelayed(this, 60_000L)
+        }
+    }
+    private val infoTick = object : Runnable {
+        override fun run() {
+            updateInfo()
+            main.postDelayed(this, 5_000L)
         }
     }
 
@@ -58,20 +66,25 @@ class MainActivity : Activity() {
             applyWeather()
         }
 
-        // Leave the screen when the car shifts out of Park, so the driver sees the normal UI.
-        // Only a P -> other change triggers it, so a wrong reading can't lock the app out.
+        // Optionally leave the screen when the car shifts out of Park, so the driver sees the
+        // normal UI. Only a P -> other change triggers it, so a wrong reading can't lock the app out.
         park = ParkWatcher(this) { gear ->
-            if (lastGear == CarDecode.Gear.P && gear != CarDecode.Gear.P && gear != CarDecode.Gear.UNKNOWN) {
+            if (prefs.getBoolean("leave_on_drive", true) && lastGear == CarDecode.Gear.P && gear != CarDecode.Gear.P && gear != CarDecode.Gear.UNKNOWN) {
                 moveTaskToBack(true)
             }
             lastGear = gear
         }
 
-        outside = OutsideWatcher(this) { tempC, dark ->
-            carTempC = tempC
-            ambient.carSaysDark = dark
-            applyWeather()
+        trip = TripMeter(prefs)
+        car = CarWatcher(this) { st ->
+            val tempChanged = st.tempC != carTempC && !(st.tempC.isNaN() && carTempC.isNaN())
+            carTempC = st.tempC
+            ambient.carSaysDark = st.dark
+            ambient.car = st
+            trip.update(st.speedKmh, st.odometerKm, System.currentTimeMillis())
+            if (tempChanged) applyWeather()
         }
+        prayers = PrayerTimes(prefs, { feed.location() }) { updateInfo() }
 
         media = MediaWatcher(this) { np -> ambient.setNowPlaying(np, media.hasAccess()) }
 
@@ -103,18 +116,22 @@ class MainActivity : Activity() {
         hideSystemBars()
         media.start()
         park.start()
-        outside.start()
+        car.start()
+        prayers.start()
         if (liveWeatherOn()) feed.start()
         main.post(weatherTick)
+        main.post(infoTick)
         ambient.invalidate()
     }
 
     override fun onPause() {
         media.stop()
         park.stop()
-        outside.stop()
+        car.stop()
+        prayers.stop()
         feed.stop()
         main.removeCallbacks(weatherTick)
+        main.removeCallbacks(infoTick)
         lastGear = CarDecode.Gear.UNKNOWN
         super.onPause()
     }
@@ -123,6 +140,28 @@ class MainActivity : Activity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
     }
+
+    // ---------- Prayer times and trip ----------
+
+    private fun prayersOn() = prefs.getBoolean("prayers", true)
+
+    private fun updateInfo() {
+        val now = System.currentTimeMillis()
+        val parts = ArrayList<String>()
+        if (prayersOn()) {
+            val since = prayers.secondsSinceLast(now)
+            ambient.prayerAge = since
+            val last = prayers.upcoming(now).lastOrNull { it.atMs <= now }
+            if (last != null && since < 15 * 60) parts += "${last.name} now"
+            else prayers.next(now)?.let { parts += "${it.name} ${clock(it.atMs)}" }
+        } else ambient.prayerAge = Double.NaN
+        val km = trip.km(now)
+        if (!km.isNaN()) parts += "Trip " + (if (km < 100) String.format(java.util.Locale.US, "%.1f", km) else Math.round(km).toString()) + " km"
+        ambient.infoLine = parts.joinToString("  ·  ")
+    }
+
+    private fun clock(ms: Long): String =
+        android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(ms))
 
     // ---------- Weather ----------
 
@@ -195,6 +234,10 @@ class MainActivity : Activity() {
             "Weather when offline: $offlineLabel",
             "Landscape: " + (if (land < 0) "Changing every 20 min" else RoadTripScene.LANDSCAPE_NAMES[land]),
             "Dim the screen: " + (if (ambient.dimmed) "On" else "Off"),
+            "Prayer times: " + (if (prayersOn()) "On" else "Off"),
+            "Today's prayer times",
+            "When I drive off: " + (if (prefs.getBoolean("leave_on_drive", true)) "Hide this screen" else "Keep showing it"),
+            "Car signals (for testing)",
         )
         dialog()
             .setTitle("Ambient settings")
@@ -218,6 +261,19 @@ class MainActivity : Activity() {
                         ambient.dimmed = !ambient.dimmed
                         prefs.edit().putBoolean("dim", ambient.dimmed).apply()
                     }
+                    5 -> {
+                        prefs.edit().putBoolean("prayers", !prayersOn()).apply()
+                        updateInfo()
+                        showSettings()
+                    }
+                    6 -> showText("Prayer times", prayers.upcoming(System.currentTimeMillis()).take(5)
+                        .joinToString("\n") { "${it.name}   ${clock(it.atMs)}" } + "\n\n" +
+                        (prayers.status.ifEmpty { "Not downloaded yet; calculated on the head unit." }))
+                    7 -> {
+                        prefs.edit().putBoolean("leave_on_drive", !prefs.getBoolean("leave_on_drive", true)).apply()
+                        showSettings()
+                    }
+                    8 -> showText("Car signals", car.diagnostics())
                 }
             }
             .setNegativeButton("Close", null)
@@ -249,6 +305,10 @@ class MainActivity : Activity() {
                 d.dismiss()
             }
             .show()
+    }
+
+    private fun showText(title: String, text: String) {
+        dialog().setTitle(title).setMessage(text).setPositiveButton("Close", null).show()
     }
 
     private fun dialog() = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)

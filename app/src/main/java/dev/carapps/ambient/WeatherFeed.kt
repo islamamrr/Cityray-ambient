@@ -153,7 +153,7 @@ class WeatherFeed(
 
     private fun clock(ms: Long) = java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(ms))
 
-    private fun location(): Triple<Double, Double, String> {
+    fun location(): Triple<Double, Double, String> {
         val lm = context.getSystemService(LocationManager::class.java)
         val allowed = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
