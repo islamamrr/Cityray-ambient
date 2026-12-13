@@ -18,14 +18,15 @@ import org.json.JSONObject
  * Location comes from the head unit (network and GPS, whichever it has). A place is a name,
  * a point and a radius; reaching one calls [onArrive] once, and leaving it (by twice its
  * radius) makes it ready to fire again. What each place does is open: for now the scene
- * shows a welcome sign by the road. Places are saved in the app's preferences as JSON.
+ * shows a welcome sign by the road. Places are saved on the head unit (app preferences, JSON).
+ * Needs only location permission: GPS works without internet.
  */
 class Places(
     private val context: Context,
     private val prefs: SharedPreferences,
     private val onArrive: (Place) -> Unit,
 ) {
-    data class Place(val name: String, val lat: Double, val lon: Double, val radiusM: Float, val builtIn: Boolean = false)
+    data class Place(val name: String, val lat: Double, val lon: Double, val radiusM: Float, val note: String = "", val savedAt: Long = 0L)
 
     private val lm = context.getSystemService(LocationManager::class.java)
     private var running = false
@@ -71,20 +72,21 @@ class Places(
         runCatching { lm?.removeUpdates(listener) }
     }
 
-    fun all(): List<Place> = BUILT_IN + saved()
+    fun all(): List<Place> = saved()
 
     fun saved(): List<Place> = runCatching {
         val a = JSONArray(prefs.getString("places", "[]"))
         (0 until a.length()).map { i ->
             val o = a.getJSONObject(i)
-            Place(o.getString("name"), o.getDouble("lat"), o.getDouble("lon"), o.optDouble("r", 300.0).toFloat())
+            Place(o.getString("name"), o.getDouble("lat"), o.getDouble("lon"), o.optDouble("r", 300.0).toFloat(),
+                o.optString("note", ""), o.optLong("at", 0L))
         }
     }.getOrDefault(emptyList())
 
     /** Saves the spot the car is at now under [name]. False when there is no fix yet. */
-    fun saveHere(name: String, radiusM: Float = 300f): Boolean {
+    fun saveHere(name: String, note: String = "", radiusM: Float = 300f): Boolean {
         val l = last ?: return false
-        val list = saved().filter { it.name != name } + Place(name, l.latitude, l.longitude, radiusM)
+        val list = saved().filter { it.name != name } + Place(name, l.latitude, l.longitude, radiusM, note, System.currentTimeMillis())
         write(list)
         inside.add(name) // we are already here; fire next time we arrive
         return true
@@ -97,7 +99,7 @@ class Places(
 
     private fun write(list: List<Place>) {
         val a = JSONArray()
-        list.forEach { a.put(JSONObject().put("name", it.name).put("lat", it.lat).put("lon", it.lon).put("r", it.radiusM.toDouble())) }
+        list.forEach { a.put(JSONObject().put("name", it.name).put("lat", it.lat).put("lon", it.lon).put("r", it.radiusM.toDouble()).put("note", it.note).put("at", it.savedAt)) }
         prefs.edit().putString("places", a.toString()).apply()
     }
 
@@ -131,15 +133,5 @@ class Places(
                 current = null
             }
         }
-    }
-
-    companion object {
-        /** A few landmarks to show it working. What happens at each place is still to be decided. */
-        val BUILT_IN = listOf(
-            Place("Giza Pyramids", 29.9773, 31.1325, 1500f, true),
-            Place("Cairo Tower", 30.0459, 31.2243, 600f, true),
-            Place("Qaitbay Citadel", 31.2140, 29.8856, 700f, true),
-            Place("Karnak Temple", 25.7188, 32.6573, 1000f, true),
-        )
     }
 }

@@ -291,43 +291,68 @@ class MainActivity : Activity() {
         val here = places.last
         val fmt = java.util.Locale.US
         val head = when {
-            !places.allowed() -> "Location not allowed. Tap 'Allow location'."
-            here == null -> "Waiting for a location fix."
-            else -> String.format(fmt, "You are at %.5f, %.5f (± %.0f m, %s ago).", here.latitude, here.longitude,
-                here.accuracy, ago(here.time))
-        } + (places.nearest()?.let { (p, d) -> "\nNearest place: ${p.name}, ${km(d)}." } ?: "")
-        val rows = list.map { p -> p.name + (places.distanceTo(p)?.let { "  ·  " + km(it) } ?: "") + (if (p.builtIn) "" else "  (yours)") }
-        val actions = listOf("Save this spot as a place…", "Allow location") + rows.map { "Try: $it" }
-        dialog().setTitle("Places")
-            .setMessage(head + "\n\nWhen the car reaches a place, a welcome sign comes by. Tap a place to see it now.")
-            .setPositiveButton("Close", null)
-            .setNeutralButton("Save this spot") { _, _ -> saveSpot() }
-            .setNegativeButton("Places…") { _, _ ->
-                dialog().setTitle("Places").setItems(actions.drop(1).toTypedArray()) { _, which ->
-                    if (which == 0) askForLocationOnce(force = true)
-                    else {
-                        val p = list[which - 1]
-                        if (p.builtIn) places.simulate(p)
-                        else dialog().setTitle(p.name).setItems(arrayOf("Show its sign now", "Remove it")) { _, w ->
-                            if (w == 0) places.simulate(p) else places.remove(p.name)
-                        }.show()
-                    }
-                }.show()
-            }
-            .show()
+            !places.allowed() -> "Location isn't allowed yet. Tap 'Allow location'."
+            here == null -> "Waiting for a location fix. GPS works without internet; it can take a minute outdoors."
+            else -> String.format(fmt, "You are at %.5f, %.5f (± %.0f m, %s ago).", here.latitude, here.longitude, here.accuracy, ago(here.time))
+        }
+        val rows = list.map { p ->
+            p.name + (places.distanceTo(p)?.let { "  ·  " + km(it) + " away" } ?: "") + (if (p.note.isNotEmpty()) "\n" + p.note else "")
+        }
+        val b = dialog().setTitle("Places")
+            .setMessage(head + "\n\n" + (if (list.isEmpty()) "No places saved yet." else "Saved places:\n\n" + rows.joinToString("\n\n")))
+            .setPositiveButton("Save this spot") { _, _ -> saveSpot() }
+            .setNegativeButton("Close", null)
+        if (!places.allowed()) b.setNeutralButton("Allow location") { _, _ -> askForLocationOnce(force = true) }
+        else if (list.isNotEmpty()) b.setNeutralButton("Edit places…") { _, _ ->
+            dialog().setTitle("Places").setItems(list.map { it.name }.toTypedArray()) { _, which ->
+                val p = list[which]
+                dialog().setTitle(p.name).setMessage(placeInfo(p))
+                    .setPositiveButton("Show its sign now") { _, _ -> places.simulate(p) }
+                    .setNeutralButton("Remove") { _, _ -> places.remove(p.name) }
+                    .setNegativeButton("Close", null).show()
+            }.show()
+        }
+        b.show()
+    }
+
+    private fun placeInfo(p: Places.Place): String {
+        val fmt = java.util.Locale.US
+        return listOfNotNull(
+            p.note.takeIf { it.isNotEmpty() },
+            String.format(fmt, "%.5f, %.5f, within %d m", p.lat, p.lon, Math.round(p.radiusM)),
+            places.distanceTo(p)?.let { km(it) + " from here" },
+            p.savedAt.takeIf { it > 0 }?.let { "Saved " + java.text.SimpleDateFormat("d MMM yyyy, HH:mm", fmt).format(java.util.Date(it)) },
+        ).joinToString("\n")
     }
 
     private fun saveSpot() {
-        if (places.last == null) {
-            android.widget.Toast.makeText(this, "No location yet", android.widget.Toast.LENGTH_SHORT).show()
+        val l = places.last
+        if (l == null) {
+            android.widget.Toast.makeText(this, "No location yet. Try again in a minute.", android.widget.Toast.LENGTH_LONG).show()
             return
         }
-        val input = android.widget.EditText(this).apply { hint = "Name, e.g. Home"; setSingleLine() }
-        dialog().setTitle("Save this spot").setView(input)
+        val pad = 48
+        val name = android.widget.EditText(this).apply { hint = "Name, e.g. Home, Work, Gym"; setSingleLine() }
+        val note = android.widget.EditText(this).apply { hint = "Notes (optional)" }
+        val radii = listOf(100, 300, 1000)
+        val radius = android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Arrive within 100 m", "Arrive within 300 m", "Arrive within 1 km"))
+            setSelection(1)
+        }
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad, 16, pad, 0)
+            addView(android.widget.TextView(this@MainActivity).apply {
+                text = String.format(java.util.Locale.US, "Here: %.5f, %.5f (± %.0f m)", l.latitude, l.longitude, l.accuracy)
+            })
+            addView(name); addView(note); addView(radius)
+        }
+        dialog().setTitle("Save this spot").setView(box)
             .setPositiveButton("Save") { _, _ ->
-                val name = input.text.toString().trim().ifEmpty { "My place" }
-                places.saveHere(name)
-                android.widget.Toast.makeText(this, "Saved '$name'", android.widget.Toast.LENGTH_SHORT).show()
+                val n = name.text.toString().trim().ifEmpty { "My place" }
+                places.saveHere(n, note.text.toString().trim(), radii[radius.selectedItemPosition].toFloat())
+                android.widget.Toast.makeText(this, "Saved '$n'", android.widget.Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Cancel", null).show()
     }
