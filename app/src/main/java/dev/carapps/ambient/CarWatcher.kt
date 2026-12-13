@@ -66,7 +66,16 @@ class CarWatcher(context: Context, private val onChange: (State) -> Unit) {
         }
         val s = state
         val sensors = "Speed ${fmt(s.speedKmh)} km/h, gear ${s.gear}, outside ${fmt(s.tempC)}°"
-        return (listOf(head, sensors) + WANTED.map { n -> "$n = " + (raw[n] ?: if (n in found) "?" else "not on this car") })
+        val decoded = "Shown in the scene: " + listOf(
+            "lights " + when { s.highBeam -> "high"; s.lowBeam == true -> "dipped"; s.lowBeam == false -> "off"; else -> "?" },
+            "brake " + (if (s.brake) "on" else "off"),
+            "indicator " + when { s.turnLeft -> "left"; s.turnRight -> "right"; else -> "off" },
+            "wipers " + s.wipers,
+            "driver window ${Math.round(s.windowFront * 100)}%",
+            "rear window ${Math.round(s.windowRear * 100)}%",
+            "horn " + (if (s.horn) "on" else "off"),
+        ).joinToString(", ")
+        return (listOf(head, sensors, decoded, "") + WANTED.map { n -> "$n = " + (raw[n] ?: if (n in found) "?" else "not on this car") })
             .joinToString("\n")
     }
 
@@ -154,6 +163,49 @@ class CarWatcher(context: Context, private val onChange: (State) -> Unit) {
         }
     }
 
+    // ---------- Hunt: which signals move while the check screen is open ----------
+
+    private val huntStart = HashMap<String, Float>()
+    private val huntSeen = LinkedHashMap<String, MutableList<String>>()
+    private var hunting = false
+
+    /** Starts watching every window, horn, wiper and light signal, to see which ones move. */
+    fun startHunt() {
+        huntStart.clear(); huntSeen.clear()
+        hunting = true
+        bg?.post(hunt)
+    }
+
+    fun stopHunt() {
+        hunting = false
+        bg?.removeCallbacks(hunt)
+    }
+
+    /** Signals that changed since [startHunt], each with the values it went through. */
+    fun huntReport(): String {
+        if (!signals.isConnected) return "Car signals not connected."
+        if (huntSeen.isEmpty()) return "Nothing has changed yet. Move a window, honk, use the wipers or the lights."
+        return huntSeen.entries.joinToString("\n") { (n, vals) -> "$n: " + vals.takeLast(8).joinToString(" > ") }
+    }
+
+    private val hunt = object : Runnable {
+        override fun run() {
+            if (!running || !hunting) return
+            for ((name, id) in signals.ids) {
+                if (!HUNT.containsMatchIn(name) || NOISE.containsMatchIn(name)) continue
+                val v = signals.number(id)?.toFloat() ?: continue
+                val first = huntStart.getOrPut(name) { v }
+                val list = huntSeen[name]
+                if (list == null) {
+                    if (v != first) huntSeen[name] = mutableListOf(fmtRaw(first), fmtRaw(v))
+                } else if (list.last() != fmtRaw(v)) list.add(fmtRaw(v))
+            }
+            bg?.postDelayed(this, 700L)
+        }
+    }
+
+    private fun fmtRaw(v: Float) = if (v == Math.round(v).toFloat()) Math.round(v).toString() else String.format(java.util.Locale.US, "%.1f", v)
+
     private fun decode(v: Map<String, Float>): State {
         fun on(name: String) = (v[name] ?: 0f) >= 0.5f
         val wipeActive = on("WipgInfoWiprActv")
@@ -183,15 +235,17 @@ class CarWatcher(context: Context, private val onChange: (State) -> Unit) {
     }
 
     /**
-     * GUESS: SPA-style window position, 0 unknown, 1 fully closed, 2 to 11 opening in steps,
-     * fully open at 11. A value above 11 is read as a percentage instead.
+     * Window position, SPA style (Volvo's platform, which Geely shares): 0 unknown, 1 fully
+     * closed, 2 to 25 open in steps of 4%, 26 fully open, above that reserved. Islam saw the old
+     * guess (steps of 10%) show half open as fully open and fully open as closed, which fits
+     * this scale. The raw value is in the car-signals check to confirm.
      */
     private fun window(raw: Float?): Float {
-        val r = raw ?: return 0f
+        val r = (raw ?: return 0f).toInt()
         return when {
-            r <= 1f -> 0f
-            r > 11f -> (r / 100f).coerceIn(0f, 1f)
-            else -> ((r - 1f) / 10f).coerceIn(0f, 1f)
+            r <= 1 -> 0f
+            r >= 26 -> 1f
+            else -> ((r - 1) * 0.04f).coerceIn(0f, 1f)
         }
     }
 
@@ -204,11 +258,15 @@ class CarWatcher(context: Context, private val onChange: (State) -> Unit) {
     private fun fmt(f: Float) = if (f.isNaN()) "?" else String.format(java.util.Locale.US, "%.1f", f)
 
     companion object {
+        private val HUNT = Regex("Win|Horn|Wipr|Wipg|ExtrLtg|Sunroof|Roof|Door|Trunk|Hood", RegexOption.IGNORE_CASE)
+
+        private val NOISE = Regex("(Chks|Cntr|Crc|Timeout|Qf)$")
+
         val WANTED = listOf(
             "ExtrLtgStsLoBeam", "ExtrLtgStsHiBeam", "ExtrLtgStsFrntFog", "ExtrLtgStsStopLi",
             "ExtrLtgStsReverseLi", "ExtrLtgStsTurnIndrLe", "ExtrLtgStsTurnIndrRi",
             "WipgInfoWiprActv", "WipgInfoWipgSpdInfo",
-            "WinPosnStsAtDrvr", "WinPosnStsAtReLe",
+            "WinPosnStsAtDrvr", "WinPosnStsAtReLe", "WinPosnStsAtPass", "WinPosnStsAtReRi",
             "ActvOfHorn", "TotDstTrvld", "VehSpdLgtA",
         )
     }

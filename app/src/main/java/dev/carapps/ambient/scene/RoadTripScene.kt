@@ -71,6 +71,16 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
     /** Seconds since the last call to prayer, or NaN. The first minutes get a quiet glow. */
     var prayerAge = Double.NaN
 
+    /**
+     * A place the car just reached (from the location settings), shown on a big welcome sign by
+     * the road, and seconds since it was reached. Null or NaN shows nothing.
+     */
+    var placeName: String? = null
+    var placeAge = Double.NaN
+
+    /** Called when the music billboard is tapped: the view skips to the next song. */
+    var onBillboardTap: (() -> Unit)? = null
+
     /** The playing song's cover, [ART_SIZE] x [ART_SIZE] RGB, for the roadside billboard. */
     var albumArt: IntArray? = null
 
@@ -137,6 +147,11 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
     private class Fx(val kind: Int, val start: Double, val x: Double, val y: Double, val seed: Int)
 
     private val fx = ArrayList<Fx>()
+
+    /** Things on screen this frame that react to a tap: kind and box in scene pixels. */
+    private class Hit(val kind: Int, val x0: Int, val y0: Int, val x1: Int, val y1: Int)
+    private val hits = ArrayList<Hit>()
+    private fun hit(kind: Int, x0: Int, y0: Int, x1: Int, y1: Int) { hits.add(Hit(kind, x0 - 3, y0 - 3, x1 + 3, y1 + 3)) }
     private val carTapTimes = ArrayList<Double>()
     private var fxSeed = 1
 
@@ -185,6 +200,7 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         drawSunAndMoon(hourOfDay, sunrise, sunset, epochMs)
         drawClouds()
         drawSkyEvents()
+        hits.clear()
         refreshEgg()
         drawEasterEggsSky()
         drawFarLayer()
@@ -219,6 +235,12 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
     fun tap(x: Float, y: Float) {
         val cx = x.toDouble()
         val cy = y.toDouble()
+        // Things that came by: the latest drawn wins, so the front one answers.
+        hits.lastOrNull { x >= it.x0 && x <= it.x1 && y >= it.y0 && y <= it.y1 }?.let { h ->
+            if (h.kind == FX_TAP_BILLBOARD) onBillboardTap?.invoke()
+            addFx(h.kind, cx, cy)
+            return
+        }
         val top = carBaseTop
         if (x >= carLeft - 2 && x <= carLeft + Sprites.CAR_W + 2 && y >= top - 6 && y <= roadBottom) {
             carTapTimes.add(t)
@@ -860,7 +882,9 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
                     rect(x + 15, horizon - 40, x + 19, horizon - 39, col)
                     put(x + 17, horizon - 51, col); put(x + 17, horizon - 52, col); put(x + 17, horizon - 53, col)
                     if (night > 0.4f) put(x + 17, horizon - 44, mix(col, 0x9CF0B0, 0.7f * night))
-                    if (prayerNow) adhan(x + 17, horizon - 44, c)
+                    hit(FX_TAP_MOSQUE, x - 12, horizon - 53, x + 19, horizon)
+                    val tm = latestFx(FX_TAP_MOSQUE)
+                    if (prayerNow || (tm != null && t - tm.start < 4 && abs(tm.x - x) < 24)) adhan(x + 17, horizon - 44, c)
                 }
                 r < 0.45f -> { // a lotus tower
                     for (k in 0 until 70) {
@@ -1258,6 +1282,9 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
     }
 
     private fun drawFelucca(x: Int, waterY: Int, seed: Int) {
+        hit(FX_TAP_BOAT, x - 2, waterY - 14, x + 12, waterY + 2)
+        val tb = latestFx(FX_TAP_BOAT)
+        if (tb != null && t - tb.start < 1.6 && abs(tb.x - x) < 14) bubble(x + 5, waterY - 20, "AHLAN!")
         val sail = shade(0xF2EEE2, 0.18f)
         val sailShade = shade(0xD8D2C4, 0.18f)
         val hull = shade(0x6A4A34, 0.18f)
@@ -1413,6 +1440,16 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
             for (i in 0 until cars) { sprite(Sprites.CARRIAGE, cx, y, pal); cx += Sprites.CARRIAGE[0].length }
             sprite(Sprites.LOCO, cx, y, pal)
         }
+        val x0 = x.roundToInt()
+        hit(FX_TAP_TRAIN, x0, y, x0 + len, midBase)
+        val toot = latestFx(FX_TAP_TRAIN)
+        if (toot != null && t - toot.start < 2.5) {
+            // The driver sounds the horn; a puff rises from the engine.
+            val lx = if (oncoming) x0 + 4 else x0 + len - 6
+            bubble(lx, y - 10, "TOOT TOOT")
+            val e2 = t - toot.start
+            for (k in 0..3) blend(lx + k - 2, y - 2 - (e2 * 6).toInt() - k, 0xF4F4F4, (0.6 * (1 - e2 / 2.5)).toFloat())
+        }
     }
 
     // =====================================================================
@@ -1499,6 +1536,45 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
             drawCritter(c, sx, biome, edge)
         }
         drawPoleWires(first, last, cell, off)
+        drawPlaceSign()
+    }
+
+    /** A big green welcome sign that passes by when the car reaches a saved place. */
+    private fun drawPlaceSign() {
+        val name = placeName ?: return
+        val age = placeAge
+        if (age.isNaN() || age < 0 || age > 60) return
+        val text = name.uppercase().take(22)
+        val tw = TinyFont.width(text)
+        val label = "WELCOME TO"
+        val lw = TinyFont.width(label)
+        val bw = max(tw, lw) + 8
+        // It comes in from the right and stops by the car for a while, then drives past.
+        val stopX = carLeft + 80
+        val x = when {
+            age < 4 -> (w + 4 - (w + 4 - stopX) * (age / 4)).roundToInt()
+            age < 40 -> stopX
+            else -> (stopX - (age - 40) * V_NEAR * max(pace, 0.4)).roundToInt()
+        }
+        val baseY = roadTop
+        val post = shade(0x8A8E96, 0.05f)
+        val plate = shade(0x2E7A52, 0.05f)
+        val top = baseY - 34
+        for (k in 1..20) { put(x + 3, baseY - k, post); put(x + bw - 4, baseY - k, post) }
+        rect(x, top, x + bw, top + 15, plate)
+        rect(x + 1, top + 1, x + bw - 1, top + 1, mix(plate, 0xFFFFFF, 0.4f))
+        rect(x + 1, top + 14, x + bw - 1, top + 14, mix(plate, 0xFFFFFF, 0.4f))
+        TinyFont.draw(this, label, x + (bw - lw) / 2, top + 3, shade(0xD8E8D8, 0.05f))
+        TinyFont.draw(this, text, x + (bw - tw) / 2, top + 9, shade(0xFFFFFF, 0.05f))
+        // A little confetti while it first arrives.
+        if (age in 3.0..9.0) {
+            val colors = intArrayOf(0xFFD27A, 0xFF7AA8, 0x9FE0FF, 0xB8F0A0)
+            for (k in 0 until 14) {
+                val fx0 = x + (rnd(k, 401) * bw).toInt()
+                val fy = top - 6 + ((age - 3) * (8 + rnd(k, 402) * 10)).toInt()
+                put(fx0 + (sin(age * 4 + k) * 2).toInt(), fy, colors[k % 4])
+            }
+        }
     }
 
     /** Life by the road: sometimes a cat, a cow, someone waving, kids playing, a camel. */
@@ -1695,6 +1771,9 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         rect(x - 1, baseY - 21, x + tw + 4, baseY - 12, plate)
         rect(x, baseY - 20, x + tw + 3, baseY - 20, mix(plate, 0xFFFFFF, 0.4f))
         TinyFont.draw(this, text, x + 2, baseY - 18, shade(0xF2F4F0, 0.05f))
+        hit(FX_TAP_SIGN, x - 1, baseY - 21, x + tw + 4, baseY)
+        val tp = latestFx(FX_TAP_SIGN)
+        if (tp != null && t - tp.start < 1.6 && abs(tp.x - (x + tw / 2)) < tw) bubble(x + tw / 2, baseY - 30, "ARE WE THERE YET?")
     }
 
     /** A roadside billboard showing the cover of the song that's playing. */
@@ -1704,6 +1783,8 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         val post = shade(0x5A5E66, 0.05f)
         val frame = shade(0x2A2C34, 0.05f)
         val top = baseY - 12 - n - 2
+        hit(FX_TAP_BILLBOARD, x - 1, top, x + n, baseY)
+        if (fxActive(FX_TAP_BILLBOARD, 1.2)) bubble(x + n / 2, top - 8, "NEXT!")
         for (k in 1..12) { put(x + 4, baseY - k, post); put(x + n - 3, baseY - k, post) }
         rect(x - 1, top, x + n, top + n + 1, frame)
         val lit = night > 0.35f
@@ -1848,6 +1929,13 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
             return
         }
         sprite(rows, x, y, pal, flip = true)
+        hit(FX_TAP_TRAFFIC, x, y, x + sw, bottom)
+        if (fxActive(FX_TAP_TRAFFIC, 1.6)) {
+            // It answers: a flash of the headlights and a honk (a bell from a bike, a bray from a donkey).
+            val say = when (kind) { 4 -> "DRING!"; 5 -> "HEE-HAW"; 3 -> "TOOT!"; else -> "BEEP BEEP" }
+            bubble(x + sw / 2, y - 8, say)
+            if (!slow && ((t * 8).toInt() % 2 == 0)) for (dx in 1..14) for (yy in bottom - 6..bottom - 3) blend(x - dx, yy, 0xFFF4C8, 0.45f * (1f - dx / 15f))
+        }
         if (night > 0.4f && !slow) {
             // Headlights shining ahead of it, to the left.
             for (dx in 1..30) {
@@ -2197,8 +2285,14 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         val frame = if ((t * 7).toInt() % 2 == 0) Sprites.DOG_A else Sprites.DOG_B
         val fur = shade(if (rnd(slot, 162) < 0.5f) 0xC8964E else 0xEDE6DA, 0.02f)
         val y = roadBottom + 11 - frame.size
-        sprite(frame, x.roundToInt(), y, { ch -> if (ch == 'E') 0x1A1A1A else fur })
-        if (e in 6.0..7.5) bubble(x.roundToInt() + 10, y - 8, "WOOF")
+        val pat = latestFx(FX_TAP_DOG)
+        val jump = if (pat != null && t - pat.start < 0.5) (sin((t - pat.start) / 0.5 * PI) * 6).toInt() else 0
+        sprite(frame, x.roundToInt(), y - jump, { ch -> if (ch == 'E') 0x1A1A1A else fur })
+        hit(FX_TAP_DOG, x.roundToInt(), y, x.roundToInt() + frame[0].length, y + frame.size)
+        if (pat != null && t - pat.start < 1.6) {
+            bubble(x.roundToInt() + 10, y - 8, "WOOF!")
+            sprite(Sprites.HEART, x.roundToInt() + 4, y - 16 - ((t - pat.start) * 4).toInt(), { 0xFF6A8A }, alpha = 0.9f)
+        } else if (e in 6.0..7.5) bubble(x.roundToInt() + 10, y - 8, "WOOF")
     }
 
     // =====================================================================
@@ -2759,6 +2853,13 @@ class RoadTripScene(w: Int, h: Int) : Px(w, h) {
         private const val FX_SPLASH = 7
         private const val FX_FLOWER = 8
         private const val FX_TURBO = 9
+        private const val FX_TAP_TRAFFIC = 10
+        private const val FX_TAP_TRAIN = 11
+        private const val FX_TAP_DOG = 12
+        private const val FX_TAP_BILLBOARD = 13
+        private const val FX_TAP_MOSQUE = 14
+        private const val FX_TAP_BOAT = 15
+        private const val FX_TAP_SIGN = 16
 
         /** For previews: forces an easter egg by number. */
         private const val EGG_DOLPHIN = 13

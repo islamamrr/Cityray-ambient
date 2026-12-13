@@ -119,6 +119,10 @@ class AmbientView(context: Context) : View(context) {
     /** A short line under the date, such as "Asr 14:42  ·  Trip 23 km". Empty hides it. */
     var infoLine = ""
 
+    /** A place the car just reached, and when (epoch ms), for the welcome sign. */
+    var placeName: String? = null
+    var placeAtMs = 0L
+
     /** Seconds since the last call to prayer, or NaN. */
     var prayerAge = Double.NaN
 
@@ -196,6 +200,7 @@ class AmbientView(context: Context) : View(context) {
                 it.weather = weather
                 it.windKmh = windKmh
                 it.landscapeOverride = landscape
+                it.onBillboardTap = { listener?.onNext() }
             }
             sceneBitmap?.recycle()
             sceneBitmap = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
@@ -401,6 +406,8 @@ class AmbientView(context: Context) : View(context) {
         sc.musicPlaying = nowPlaying?.isPlaying == true
         sc.albumArt = artPixels(nowPlaying?.art)
         sc.prayerAge = prayerAge
+        sc.placeName = placeName
+        sc.placeAge = if (placeName == null) Double.NaN else (now - placeAtMs) / 1000.0
         val k = car
         if (k != null) {
             // In Park the scene keeps driving; in gear it follows the car and stops when it stops.

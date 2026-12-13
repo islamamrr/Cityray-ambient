@@ -34,6 +34,7 @@ fun carShots(out: File) {
         Shot("egg-ibex", hi, 13.0, egg = 16, eggAge = 4.0),
         Shot("egg-lightshow", d, 21.0, egg = 17, eggAge = 6.0),
         Shot("egg-fireworks", c, 21.5, egg = 18, eggAge = 1.5),
+        Shot("place-sign", ci, 16.0, setup = { it.placeName = "Cairo Tower"; it.placeAge = 6.0 }),
         Shot("billboard", d, 13.0, music = true, setup = { it.albumArt = fakeCover() }),
     )
     val imgs = shots.mapIndexed { i, shot ->

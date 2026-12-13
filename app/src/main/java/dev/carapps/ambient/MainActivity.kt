@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var car: CarWatcher
     private lateinit var trip: TripMeter
     private lateinit var prayers: PrayerTimes
+    private lateinit var places: Places
     private lateinit var feed: WeatherFeed
     private lateinit var prefs: SharedPreferences
     private var lastGear = CarDecode.Gear.UNKNOWN
@@ -84,6 +85,10 @@ class MainActivity : Activity() {
             trip.update(st.speedKmh, st.odometerKm, System.currentTimeMillis())
             if (tempChanged) applyWeather()
         }
+        places = Places(this, prefs) { p ->
+            ambient.placeName = p.name
+            ambient.placeAtMs = System.currentTimeMillis()
+        }
         prayers = PrayerTimes(prefs, { feed.location() }) { updateInfo() }
 
         media = MediaWatcher(this) { np -> ambient.setNowPlaying(np, media.hasAccess()) }
@@ -117,6 +122,7 @@ class MainActivity : Activity() {
         media.start()
         park.start()
         car.start()
+        places.start()
         prayers.start()
         if (liveWeatherOn()) feed.start()
         main.post(weatherTick)
@@ -128,6 +134,7 @@ class MainActivity : Activity() {
         media.stop()
         park.stop()
         car.stop()
+        places.stop()
         prayers.stop()
         feed.stop()
         main.removeCallbacks(weatherTick)
@@ -203,16 +210,133 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun askForLocationOnce() {
-        if (prefs.getBoolean("asked_location", false)) return
-        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) return
-        prefs.edit().putBoolean("asked_location", true).apply()
-        runCatching { requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 7) }
+    private fun askForLocationOnce(force: Boolean = false) {
+        // Asked again once in 0.7: places need the precise location, not just the rough one.
+        if (!force && prefs.getBoolean("asked_location2", false)) return
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) return
+        prefs.edit().putBoolean("asked_location2", true).apply()
+        runCatching {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 7)
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 7) feed.refreshNow()
+        if (requestCode == 7) {
+            places.stop(); places.start()
+            feed.refreshNow()
+        }
+    }
+
+    // ---------- Checks and places ----------
+
+    /** A dialog whose text keeps changing while it is open. */
+    private fun liveText(title: String, onShow: (android.widget.TextView) -> Unit, onClose: () -> Unit = {}): AlertDialog {
+        val tv = android.widget.TextView(this).apply {
+            setPadding(48, 24, 48, 24)
+            textSize = 15f
+            setTextIsSelectable(true)
+        }
+        val scroll = android.widget.ScrollView(this).apply { addView(tv) }
+        val d = dialog().setTitle(title).setView(scroll).setPositiveButton("Close", null).create()
+        d.setOnDismissListener { onClose() }
+        d.show()
+        onShow(tv)
+        return d
+    }
+
+    private fun checkInternet() {
+        val (lat, lon, place) = feed.location()
+        val lines = ArrayList<String>()
+        lines += "Testing now…"
+        val shownNow = "The scene shows now: ${ambient.weather.label}, " +
+            (if (ambient.weatherSource == "live") "from the live reading" else "from the offline choice") +
+            (live?.let { " (last live reading ${clock(it.fetchedAt)}: ${it.weather.label})" } ?: " (no live reading yet)")
+        liveText("Internet and data", { tv ->
+            fun show() { tv.text = (lines + listOf("", shownNow, "Weather: ${feed.status.ifEmpty { "no try yet" }}", "Prayer times: ${prayers.status.ifEmpty { "nothing downloaded yet" }}")).joinToString("\n\n") }
+            show()
+            ConnectionCheck.run(this, lat, lon, place, { line ->
+                if (lines.firstOrNull() == "Testing now…") lines.clear()
+                lines += line
+                show()
+            }) {
+                lines += "Done. Live weather and prayer times will refresh now."
+                show()
+                feed.refreshNow()
+                prayers.stop(); prayers.start()
+            }
+        })
+    }
+
+    private fun checkSignals() {
+        car.startHunt()
+        var ticker: Runnable? = null
+        liveText("Car signals", { tv ->
+            ticker = object : Runnable {
+                override fun run() {
+                    tv.text = "Move a window, honk, use the wipers, lights or indicators: what changes shows below.\n\n" +
+                        car.diagnostics() + "\n\nCHANGED SINCE THIS OPENED\n" + car.huntReport()
+                    main.postDelayed(this, 500L)
+                }
+            }
+            main.post(ticker!!)
+        }, onClose = {
+            ticker?.let { main.removeCallbacks(it) }
+            car.stopHunt()
+        })
+    }
+
+    private fun showPlaces() {
+        val list = places.all()
+        val here = places.last
+        val fmt = java.util.Locale.US
+        val head = when {
+            !places.allowed() -> "Location not allowed. Tap 'Allow location'."
+            here == null -> "Waiting for a location fix."
+            else -> String.format(fmt, "You are at %.5f, %.5f (± %.0f m, %s ago).", here.latitude, here.longitude,
+                here.accuracy, ago(here.time))
+        } + (places.nearest()?.let { (p, d) -> "\nNearest place: ${p.name}, ${km(d)}." } ?: "")
+        val rows = list.map { p -> p.name + (places.distanceTo(p)?.let { "  ·  " + km(it) } ?: "") + (if (p.builtIn) "" else "  (yours)") }
+        val actions = listOf("Save this spot as a place…", "Allow location") + rows.map { "Try: $it" }
+        dialog().setTitle("Places")
+            .setMessage(head + "\n\nWhen the car reaches a place, a welcome sign comes by. Tap a place to see it now.")
+            .setPositiveButton("Close", null)
+            .setNeutralButton("Save this spot") { _, _ -> saveSpot() }
+            .setNegativeButton("Places…") { _, _ ->
+                dialog().setTitle("Places").setItems(actions.drop(1).toTypedArray()) { _, which ->
+                    if (which == 0) askForLocationOnce(force = true)
+                    else {
+                        val p = list[which - 1]
+                        if (p.builtIn) places.simulate(p)
+                        else dialog().setTitle(p.name).setItems(arrayOf("Show its sign now", "Remove it")) { _, w ->
+                            if (w == 0) places.simulate(p) else places.remove(p.name)
+                        }.show()
+                    }
+                }.show()
+            }
+            .show()
+    }
+
+    private fun saveSpot() {
+        if (places.last == null) {
+            android.widget.Toast.makeText(this, "No location yet", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val input = android.widget.EditText(this).apply { hint = "Name, e.g. Home"; setSingleLine() }
+        dialog().setTitle("Save this spot").setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val name = input.text.toString().trim().ifEmpty { "My place" }
+                places.saveHere(name)
+                android.widget.Toast.makeText(this, "Saved '$name'", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun km(m: Float) = if (m < 1000) "${Math.round(m)} m" else String.format(java.util.Locale.US, "%.1f km", m / 1000)
+
+    private fun ago(t: Long): String {
+        val s = (System.currentTimeMillis() - t) / 1000
+        return when { s < 90 -> "$s s"; s < 5400 -> "${s / 60} min"; else -> "${s / 3600} h" }
     }
 
     // ---------- Settings (long-press anywhere) ----------
@@ -237,7 +361,9 @@ class MainActivity : Activity() {
             "Prayer times: " + (if (prayersOn()) "On" else "Off"),
             "Today's prayer times",
             "When I drive off: " + (if (prefs.getBoolean("leave_on_drive", false)) "Hide this screen" else "Keep showing it"),
-            "Car signals (for testing)",
+            "Check internet and data",
+            "Check car signals",
+            "Places",
         )
         dialog()
             .setTitle("Ambient settings")
@@ -273,7 +399,9 @@ class MainActivity : Activity() {
                         prefs.edit().putBoolean("leave_on_drive", !prefs.getBoolean("leave_on_drive", false)).apply()
                         showSettings()
                     }
-                    8 -> showText("Car signals", car.diagnostics())
+                    8 -> checkInternet()
+                    9 -> checkSignals()
+                    10 -> showPlaces()
                 }
             }
             .setNegativeButton("Close", null)
