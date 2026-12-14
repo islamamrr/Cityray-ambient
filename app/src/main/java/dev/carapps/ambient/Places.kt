@@ -43,7 +43,7 @@ class Places(
         private set
 
     private val listener = object : LocationListener {
-        override fun onLocationChanged(l: Location) = update(l)
+        override fun onLocationChanged(l: Location) { fixes++; update(l) }
         @Deprecated("Deprecated in Java") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
         override fun onProviderEnabled(p: String) {}
         override fun onProviderDisabled(p: String) {}
@@ -53,22 +53,64 @@ class Places(
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+    private val handler = android.os.Handler(Looper.getMainLooper())
+    private val providerNotes = LinkedHashMap<String, String>()
+    private var fixes = 0
+
+    /** What the head unit's location service is doing, for the Places screen. */
+    fun diagnostics(): String {
+        val lines = ArrayList<String>()
+        lines += "Permission: " + when {
+            context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED -> "precise"
+            allowed() -> "approximate only"
+            else -> "not allowed"
+        }
+        if (lm == null) return (lines + "No location service on this device.").joinToString("\n")
+        lines += "Location switched on: " + (runCatching { if (lm.isLocationEnabled) "yes" else "NO (turn it on in Android settings)" }.getOrDefault("?"))
+        for (p in runCatching { lm.allProviders }.getOrDefault(emptyList())) {
+            val on = runCatching { lm.isProviderEnabled(p) }.getOrDefault(false)
+            val lk = runCatching { lm.getLastKnownLocation(p) }.getOrNull()
+            lines += "$p: " + (if (on) "on" else "off") +
+                (lk?.let { ", last fix " + ((System.currentTimeMillis() - it.time) / 60000) + " min ago" } ?: ", no fix") +
+                (providerNotes[p]?.let { ", $it" } ?: "")
+        }
+        lines += "Fixes received since start: $fixes"
+        return lines.joinToString("\n")
+    }
+
     fun start() {
         if (running || lm == null || !allowed()) return
         running = true
-        for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)) {
+        providerNotes.clear()
+        // Ask every provider the head unit has, enabled or not: some report "off" but still deliver.
+        for (p in runCatching { lm.allProviders }.getOrDefault(emptyList())) {
             try {
                 lm.getLastKnownLocation(p)?.let { if (last == null || it.time > last!!.time) last = it }
-                if (lm.isProviderEnabled(p)) lm.requestLocationUpdates(p, 15_000L, 30f, listener, Looper.getMainLooper())
-            } catch (_: Exception) {
-                // Not allowed for this provider, or the provider is missing.
+                lm.requestLocationUpdates(p, 10_000L, 20f, listener, Looper.getMainLooper())
+                providerNotes[p] = "listening"
+            } catch (e: Exception) {
+                providerNotes[p] = "refused (${e.javaClass.simpleName})"
             }
         }
         last?.let { update(it) }
+        handler.post(pollLastKnown)
+    }
+
+    /** Some head units only fill in the last known location (from the navigation app); check it too. */
+    private val pollLastKnown = object : Runnable {
+        override fun run() {
+            if (!running || lm == null) return
+            for (p in runCatching { lm.allProviders }.getOrDefault(emptyList())) {
+                val l = runCatching { lm.getLastKnownLocation(p) }.getOrNull() ?: continue
+                if (last == null || l.time > last!!.time) { last = l; update(l) }
+            }
+            handler.postDelayed(this, 20_000L)
+        }
     }
 
     fun stop() {
         running = false
+        handler.removeCallbacks(pollLastKnown)
         runCatching { lm?.removeUpdates(listener) }
     }
 

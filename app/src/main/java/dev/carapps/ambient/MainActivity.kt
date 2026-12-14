@@ -299,10 +299,14 @@ class MainActivity : Activity() {
             p.name + (places.distanceTo(p)?.let { "  ·  " + km(it) + " away" } ?: "") + (if (p.note.isNotEmpty()) "\n" + p.note else "")
         }
         val b = dialog().setTitle("Places")
-            .setMessage(head + "\n\n" + (if (list.isEmpty()) "No places saved yet." else "Saved places:\n\n" + rows.joinToString("\n\n")))
+            .setMessage(head + "\n\n" + (if (list.isEmpty()) "No places saved yet." else "Saved places:\n\n" + rows.joinToString("\n\n")) +
+                "\n\nLOCATION SERVICE\n" + places.diagnostics())
             .setPositiveButton("Save this spot") { _, _ -> saveSpot() }
             .setNegativeButton("Close", null)
         if (!places.allowed()) b.setNeutralButton("Allow location") { _, _ -> askForLocationOnce(force = true) }
+        else if (here == null) b.setNeutralButton("Location settings") { _, _ ->
+            runCatching { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+        }
         else if (list.isNotEmpty()) b.setNeutralButton("Edit places…") { _, _ ->
             dialog().setTitle("Places").setItems(list.map { it.name }.toTypedArray()) { _, which ->
                 val p = list[which]

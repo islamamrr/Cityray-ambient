@@ -7,7 +7,9 @@ import android.os.Looper
 import dev.carapps.car.CarDecode
 import dev.carapps.car.CarSensor
 import dev.carapps.car.EcarxCar
+import dev.carapps.car.EcarxCatalog
 import dev.carapps.car.EcarxSignals
+import dev.carapps.car.Zone
 
 /**
  * Everything the Road trip scene mirrors from the real car: outside temperature, day / night,
@@ -20,7 +22,7 @@ import dev.carapps.car.EcarxSignals
  * guessed too, so every raw value is kept in [diagnostics] for the settings screen. On a phone
  * nothing connects and the scene simply runs on its own.
  */
-class CarWatcher(context: Context, private val onChange: (State) -> Unit) {
+class CarWatcher(private val context: Context, private val onChange: (State) -> Unit) {
 
     data class State(
         val tempC: Float = Float.NaN,
@@ -75,7 +77,7 @@ class CarWatcher(context: Context, private val onChange: (State) -> Unit) {
             "rear window ${Math.round(s.windowRear * 100)}%",
             "horn " + (if (s.horn) "on" else "off"),
         ).joinToString(", ")
-        return (listOf(head, sensors, decoded, "") + WANTED.map { n -> "$n = " + (raw[n] ?: if (n in found) "?" else "not on this car") })
+        return (listOf(head, sensors, decoded, "") + FUNCS.keys.map { n -> "$n = " + (raw[n] ?: "no answer") } + WANTED.map { n -> "$n = " + (raw[n] ?: if (n in found) "?" else "not on this car") })
             .joinToString("\n")
     }
 
@@ -158,6 +160,12 @@ class CarWatcher(context: Context, private val onChange: (State) -> Unit) {
                 v[name] = n.toFloat()
                 raw[name] = n.toString()
             }
+            // The body module's own functions: a second route to wipers and windows.
+            for ((name, idZone) in FUNCS) {
+                val n = runCatching { car.functionValue(idZone.first, idZone.second) }.getOrNull() ?: continue
+                v[name] = n.toFloat()
+                raw[name] = "0x" + Integer.toHexString(n) + " ($n)"
+            }
             main.post { if (running) update(decode(v)) }
             bg?.postDelayed(this, 500L)
         }
@@ -184,24 +192,41 @@ class CarWatcher(context: Context, private val onChange: (State) -> Unit) {
     /** Signals that changed since [startHunt], each with the values it went through. */
     fun huntReport(): String {
         if (!signals.isConnected) return "Car signals not connected."
-        if (huntSeen.isEmpty()) return "Nothing has changed yet. Move a window, honk, use the wipers or the lights."
-        return huntSeen.entries.joinToString("\n") { (n, vals) -> "$n: " + vals.takeLast(8).joinToString(" > ") }
+        if (huntSeen.isEmpty()) return "Nothing has changed yet. Watching all ${signals.ids.size} signals and ${huntFunctions?.size ?: 0} functions. Move a window, honk, use the wipers or the lights."
+        // Likely ones (windows, horn, wipers, lights, doors) first, then everything else.
+        return huntSeen.entries.sortedBy { if (HUNT.containsMatchIn(it.key)) 0 else 1 }
+            .joinToString("\n") { (n, vals) -> "$n: " + vals.takeLast(8).joinToString(" > ") }
     }
 
     private val hunt = object : Runnable {
         override fun run() {
             if (!running || !hunting) return
-            for ((name, id) in signals.ids) {
-                if (!HUNT.containsMatchIn(name) || NOISE.containsMatchIn(name)) continue
-                val v = signals.number(id)?.toFloat() ?: continue
-                val first = huntStart.getOrPut(name) { v }
-                val list = huntSeen[name]
-                if (list == null) {
-                    if (v != first) huntSeen[name] = mutableListOf(fmtRaw(first), fmtRaw(v))
-                } else if (list.last() != fmtRaw(v)) list.add(fmtRaw(v))
+            if (huntFunctions == null) huntFunctions = runCatching {
+                EcarxCatalog.get(context).functions.filter { car.functionStatus(it.id) == "active" || car.functionStatus(it.id, Zone.DRIVER) == "active" }
+            }.getOrDefault(emptyList())
+            for (f in huntFunctions!!) {
+                for (z in intArrayOf(Zone.NONE, Zone.DRIVER)) {
+                    val n = runCatching { car.functionValue(f.id, z) }.getOrNull() ?: continue
+                    note("fn ${f.name}" + (if (z == Zone.DRIVER) " (driver)" else ""), n.toFloat())
+                }
             }
-            bg?.postDelayed(this, 700L)
+            for ((name, id) in signals.ids) {
+                if (NOISE.containsMatchIn(name)) continue
+                val v = signals.number(id)?.toFloat() ?: continue
+                note(name, v)
+            }
+            bg?.postDelayed(this, 1000L)
         }
+    }
+
+    private var huntFunctions: List<EcarxCatalog.Entry>? = null
+
+    private fun note(name: String, v: Float) {
+        val first = huntStart.getOrPut(name) { v }
+        val list = huntSeen[name]
+        if (list == null) {
+            if (v != first) huntSeen[name] = mutableListOf(fmtRaw(first), fmtRaw(v))
+        } else if (list.last() != fmtRaw(v)) list.add(fmtRaw(v))
     }
 
     private fun fmtRaw(v: Float) = if (v == Math.round(v).toFloat()) Math.round(v).toString() else String.format(java.util.Locale.US, "%.1f", v)
@@ -210,7 +235,11 @@ class CarWatcher(context: Context, private val onChange: (State) -> Unit) {
         fun on(name: String) = (v[name] ?: 0f) >= 0.5f
         val wipeActive = on("WipgInfoWiprActv")
         val wipeSpeed = (v["WipgInfoWipgSpdInfo"] ?: 0f).toInt()
+        // BCM_FUNC_WIPER: 0 off, then 0x21010101 auto, ..02 low, ..03 high, ..04 intermittent.
+        val gear = (v["BCM_FUNC_WIPER"]?.toInt() ?: 0) - 0x21010100
         val wipers = when {
+            gear == 3 -> 2
+            gear in 1..4 -> 1
             !wipeActive && wipeSpeed <= 0 -> 0
             wipeSpeed >= 3 -> 2
             else -> 1
@@ -225,8 +254,8 @@ class CarWatcher(context: Context, private val onChange: (State) -> Unit) {
             turnLeft = on("ExtrLtgStsTurnIndrLe"),
             turnRight = on("ExtrLtgStsTurnIndrRi"),
             wipers = wipers,
-            windowFront = window(v["WinPosnStsAtDrvr"]),
-            windowRear = window(v["WinPosnStsAtReLe"]),
+            windowFront = windowPct(v["BCM_FUNC_WINDOW_CURRENT_POS driver"]) ?: window(v["WinPosnStsAtDrvr"]),
+            windowRear = windowPct(v["BCM_FUNC_WINDOW_CURRENT_POS rear left"]) ?: window(v["WinPosnStsAtReLe"]),
             horn = on("ActvOfHorn"),
             odometerKm = odo,
             // The sensor API's speed wins; the raw signal fills in when it is missing.
@@ -249,6 +278,9 @@ class CarWatcher(context: Context, private val onChange: (State) -> Unit) {
         }
     }
 
+    /** BCM_FUNC_WINDOW_CURRENT_POS: 0 closed to 100 open. Null when the car doesn't answer. */
+    private fun windowPct(raw: Float?): Float? = raw?.takeIf { it in 0f..100f }?.let { it / 100f }
+
     private fun update(s: State) {
         if (s == state) return
         state = s
@@ -258,9 +290,16 @@ class CarWatcher(context: Context, private val onChange: (State) -> Unit) {
     private fun fmt(f: Float) = if (f.isNaN()) "?" else String.format(java.util.Locale.US, "%.1f", f)
 
     companion object {
-        private val HUNT = Regex("Win|Horn|Wipr|Wipg|ExtrLtg|Sunroof|Roof|Door|Trunk|Hood", RegexOption.IGNORE_CASE)
+        private val HUNT = Regex("Win|Horn|Wip|ExtrLtg|Sunroof|Roof|Door|Trunk|Hood|Lamp|Light", RegexOption.IGNORE_CASE)
 
-        private val NOISE = Regex("(Chks|Cntr|Crc|Timeout|Qf)$")
+        private val NOISE = Regex("(Chks|Cntr|Crc|Timeout|Qf)$|^TiAndDate|AmbTRaw|CmptmtT|EngFuCns|AsyObjType")
+
+        /** Body-module functions read alongside the raw signals: name -> (id, zone). */
+        private val FUNCS = mapOf(
+            "BCM_FUNC_WIPER" to (0x21010100 to Zone.NONE),
+            "BCM_FUNC_WINDOW_CURRENT_POS driver" to (0x21030600 to Zone.DRIVER),
+            "BCM_FUNC_WINDOW_CURRENT_POS rear left" to (0x21030600 to Zone.REAR_LEFT),
+        )
 
         val WANTED = listOf(
             "ExtrLtgStsLoBeam", "ExtrLtgStsHiBeam", "ExtrLtgStsFrntFog", "ExtrLtgStsStopLi",
