@@ -56,6 +56,24 @@ class Places(
     private val handler = android.os.Handler(Looper.getMainLooper())
     private val providerNotes = LinkedHashMap<String, String>()
     private var fixes = 0
+    private var satsSeen = 0
+    private var satsUsed = 0
+    private var gnssStarted = false
+    private var nmeaLines = 0
+    private var lastNmea = ""
+
+    /** Satellites the GPS chip reports, to tell "no antenna" apart from "no fix yet". */
+    private val gnss = object : android.location.GnssStatus.Callback() {
+        override fun onStarted() { gnssStarted = true }
+        override fun onSatelliteStatusChanged(status: android.location.GnssStatus) {
+            satsSeen = status.satelliteCount
+            satsUsed = (0 until status.satelliteCount).count { status.usedInFix(it) }
+        }
+    }
+    private val nmea = android.location.OnNmeaMessageListener { msg, _ ->
+        nmeaLines++
+        if (msg.startsWith("\$GPGGA") || msg.startsWith("\$GNGGA") || msg.startsWith("\$GPRMC") || msg.startsWith("\$GNRMC")) lastNmea = msg.trim().take(70)
+    }
 
     /** What the head unit's location service is doing, for the Places screen. */
     fun diagnostics(): String {
@@ -75,6 +93,8 @@ class Places(
                 (providerNotes[p]?.let { ", $it" } ?: "")
         }
         lines += "Fixes received since start: $fixes"
+        lines += "GPS chip: " + (if (gnssStarted) "started" else "not started") + ", satellites seen $satsSeen, used $satsUsed"
+        lines += "GPS sentences (NMEA): $nmeaLines" + (if (lastNmea.isNotEmpty()) ", last: $lastNmea" else "")
         return lines.joinToString("\n")
     }
 
@@ -92,6 +112,8 @@ class Places(
                 providerNotes[p] = "refused (${e.javaClass.simpleName})"
             }
         }
+        runCatching { lm.registerGnssStatusCallback(gnss, handler) }
+        runCatching { lm.addNmeaListener(nmea, handler) }
         last?.let { update(it) }
         handler.post(pollLastKnown)
     }
@@ -112,6 +134,8 @@ class Places(
         running = false
         handler.removeCallbacks(pollLastKnown)
         runCatching { lm?.removeUpdates(listener) }
+        runCatching { lm?.unregisterGnssStatusCallback(gnss) }
+        runCatching { lm?.removeNmeaListener(nmea) }
     }
 
     fun all(): List<Place> = saved()
