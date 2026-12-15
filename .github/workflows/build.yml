@@ -43,6 +43,11 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
+          name: AmbientGPS-phone-apk
+          path: phonegps/build/outputs/apk/debug/*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
           name: CarProbe-apk
           path: probe/build/outputs/apk/debug/*.apk
 
