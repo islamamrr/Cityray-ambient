@@ -251,6 +251,7 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
     private class Probe(val name: String, val signal: Int, val fn: Int = 0, val zone: Int = Zone.NONE)
 
     private var probes: List<Probe>? = null
+    private var likely: List<Probe> = emptyList()
     private var cursor = 0
     private var passes = 0
     private var slowFns = 0
@@ -263,6 +264,8 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
         override fun run() {
             if (!running || !hunting || !signals.isConnected) return
             val list = probes ?: buildProbes().also { probes = it; cursor = 0 }
+            // Likely signals (windows, horn, wipers, lights) every time, as 0.7 did; the rest a slice at a time.
+            for (p in likely) signals.number(p.signal)?.toFloat()?.let { note(p.name, it) }
             val t0 = System.currentTimeMillis()
             while (System.currentTimeMillis() - t0 < 300 && list.isNotEmpty()) {
                 if (cursor >= list.size) { cursor = 0; passes++ }
@@ -289,6 +292,7 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
             .map { (n, id) -> Probe(n, id) }
             .sortedBy { if (HUNT.containsMatchIn(it.name)) 0 else 1 }
         huntIds = sigs.size
+        likely = sigs.filter { HUNT.containsMatchIn(it.name) }
         val fns = runCatching {
             EcarxCatalog.get(context).functions.filter { car.functionStatus(it.id) == "active" || car.functionStatus(it.id, Zone.DRIVER) == "active" }
         }.getOrDefault(emptyList())
