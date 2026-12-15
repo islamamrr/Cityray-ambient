@@ -226,7 +226,8 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
 
     /** Starts watching every window, horn, wiper and light signal, to see which ones move. */
     fun startHunt() {
-        huntStart.clear(); huntSeen.clear()
+        huntStart.clear(); synchronized(huntSeen) { huntSeen.clear() }
+        passes = 0; cursor = 0
         hunting = true
         slow?.post(hunt)
     }
@@ -239,40 +240,73 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
     /** Signals that changed since [startHunt], each with the values it went through. */
     fun huntReport(): String {
         if (!signals.isConnected) return "Car signals not connected."
-        if (huntSeen.isEmpty()) return "Nothing has changed yet. Watching ${huntIds?.size ?: 0} signals and ${huntFunctions?.size ?: 0} functions. Move a window, honk, use the wipers or the lights."
+        if (huntSeen.isEmpty()) return "Nothing has changed yet. Watching ${huntIds ?: 0} signals and ${huntFunctions ?: 0} functions, ${passes} full rounds so far" + (if (slowFns >= 5) " (functions skipped, too slow)" else "") + ". Move a window, honk, use the wipers or the lights."
         // Likely ones (windows, horn, wipers, lights, doors) first, then everything else.
-        return huntSeen.entries.sortedBy { if (HUNT.containsMatchIn(it.key)) 0 else 1 }
+        val rows = synchronized(huntSeen) { huntSeen.entries.map { it.key to it.value.toList() } }
+        return "Round ${passes + 1}. " + rows.size + " changed.\n" + rows.sortedBy { if (HUNT.containsMatchIn(it.first)) 0 else 1 }.take(60)
             .joinToString("\n") { (n, vals) -> "$n: " + vals.takeLast(8).joinToString(" > ") }
     }
 
-    private val hunt = object : Runnable {
+    /** One thing the hunt watches: a raw signal, or a body-module function in a zone. */
+    private class Probe(val name: String, val signal: Int, val fn: Int = 0, val zone: Int = Zone.NONE)
+
+    private var probes: List<Probe>? = null
+    private var cursor = 0
+    private var passes = 0
+    private var slowFns = 0
+
+    /**
+     * Reads the watch list a slice at a time (about 0.3 s of work, then a short rest), so a slow
+     * function call can't freeze the whole check. Likely signals come first, functions last.
+     */
+    private val hunt: Runnable = object : Runnable {
         override fun run() {
             if (!running || !hunting || !signals.isConnected) return
-            // Only signals that answered once: asking the service for ids the car lacks, over and
-            // over, is what broke all signal reads in 0.7.3.
-            if (huntIds == null) huntIds = signals.ids.filter { (n, id) -> !NOISE.containsMatchIn(n) && signals.number(id) != null }
-            if (huntFunctions == null) huntFunctions = runCatching {
-                EcarxCatalog.get(context).functions.filter { car.functionStatus(it.id) == "active" || car.functionStatus(it.id, Zone.DRIVER) == "active" }
-            }.getOrDefault(emptyList())
-            for (f in huntFunctions!!) {
-                for (z in intArrayOf(Zone.NONE, Zone.DRIVER)) {
-                    val n = runCatching { car.functionValue(f.id, z) }.getOrNull() ?: continue
-                    note("fn ${f.name}" + (if (z == Zone.DRIVER) " (driver)" else ""), n.toFloat())
+            val list = probes ?: buildProbes().also { probes = it; cursor = 0 }
+            val t0 = System.currentTimeMillis()
+            while (System.currentTimeMillis() - t0 < 300 && list.isNotEmpty()) {
+                if (cursor >= list.size) { cursor = 0; passes++ }
+                val p = list[cursor++]
+                if (p.fn != 0) {
+                    if (slowFns >= 5) continue
+                    val c0 = System.currentTimeMillis()
+                    val n = runCatching { car.functionValue(p.fn, p.zone) }.getOrNull()
+                    if (System.currentTimeMillis() - c0 > 250) slowFns++
+                    if (n != null && n != 0xff) note(p.name, n.toFloat())
+                } else {
+                    val v = signals.number(p.signal)?.toFloat() ?: continue
+                    note(p.name, v)
                 }
             }
-            for ((name, id) in huntIds!!) {
-                val v = signals.number(id)?.toFloat() ?: continue
-                note(name, v)
-            }
-            slow?.postDelayed(this, 1000L)
+            slow?.postDelayed(this, 100L)
         }
     }
 
-    private var huntFunctions: List<EcarxCatalog.Entry>? = null
-    private var huntIds: Map<String, Int>? = null
+    private fun buildProbes(): List<Probe> {
+        // Only signals that answered once: asking the service for ids the car lacks, over and
+        // over, is what broke all signal reads in 0.7.3.
+        val sigs = signals.ids.filter { (n, id) -> !NOISE.containsMatchIn(n) && signals.number(id) != null }
+            .map { (n, id) -> Probe(n, id) }
+            .sortedBy { if (HUNT.containsMatchIn(it.name)) 0 else 1 }
+        huntIds = sigs.size
+        val fns = runCatching {
+            EcarxCatalog.get(context).functions.filter { car.functionStatus(it.id) == "active" || car.functionStatus(it.id, Zone.DRIVER) == "active" }
+        }.getOrDefault(emptyList())
+        huntFunctions = fns.size
+        return sigs + fns.flatMap { f ->
+            listOf(Probe("fn ${f.name}", 0, f.id, Zone.NONE), Probe("fn ${f.name} (driver)", 0, f.id, Zone.DRIVER))
+        }
+    }
+
+    private var huntFunctions: Int? = null
+    private var huntIds: Int? = null
 
     private fun note(name: String, v: Float) {
         val first = huntStart.getOrPut(name) { v }
+        synchronized(huntSeen) { noteLocked(name, v, first) }
+    }
+
+    private fun noteLocked(name: String, v: Float, first: Float) {
         val list = huntSeen[name]
         if (list == null) {
             if (v != first) huntSeen[name] = mutableListOf(fmtRaw(first), fmtRaw(v))

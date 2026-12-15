@@ -12,8 +12,8 @@ android {
         minSdk = 26
         // The head unit runs Android 11, so target it directly.
         targetSdk = 30
-        versionCode = 12
-        versionName = "0.7.5"
+        versionCode = 13
+        versionName = "0.7.6"
     }
 
     // A fixed key committed to the repo, so each new build installs over the last one.
