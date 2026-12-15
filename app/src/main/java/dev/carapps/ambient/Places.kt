@@ -32,6 +32,11 @@ class Places(
     private var running = false
     private val inside = HashSet<String>()
 
+    companion object {
+        /** The latest fix from any source, for the weather and prayer times. */
+        @Volatile var latest: Location? = null
+    }
+
     /** The latest fix, or null before the first. */
     var last: Location? = null
         private set
@@ -92,7 +97,7 @@ class Places(
                 (lk?.let { ", last fix " + ((System.currentTimeMillis() - it.time) / 60000) + " min ago" } ?: ", no fix") +
                 (providerNotes[p]?.let { ", $it" } ?: "")
         }
-        lines += "Fixes received since start: $fixes (from the car's own GPS: $carFixes)"
+        lines += "Fixes received since start: $fixes (from the car's own GPS: $carFixes, from the phone: $phoneFixes)"
         lines += "GPS chip: " + (if (gnssStarted) "started" else "not started") + ", satellites seen $satsSeen, used $satsUsed"
         lines += "GPS sentences (NMEA): $nmeaLines" + (if (lastNmea.isNotEmpty()) ", last: $lastNmea" else "")
         return lines.joinToString("\n")
@@ -179,6 +184,16 @@ class Places(
     fun nearest(): Pair<Place, Float>? = all().mapNotNull { p -> distanceTo(p)?.let { p to it } }.minByOrNull { it.second }
 
     private var carFixes = 0
+    private var phoneFixes = 0
+
+    /** A position from the phone app, over Bluetooth. Wins over everything else. */
+    fun fromPhone(lat: Double, lon: Double, accuracy: Float) {
+        val loc = Location("phone").apply {
+            latitude = lat; longitude = lon; this.accuracy = accuracy; time = System.currentTimeMillis()
+        }
+        phoneFixes++
+        update(loc)
+    }
 
     /** A position from the car's own GPS (through its signals), used when Android has none. */
     fun fromCar(lat: Double, lon: Double) {
@@ -200,7 +215,11 @@ class Places(
     }
 
     private fun update(l: Location) {
+        // The phone's fixes win while they keep coming.
+        val prev = last
+        if (prev != null && prev.provider == "phone" && l.provider != "phone" && System.currentTimeMillis() - prev.time < 30_000) return
         last = l
+        latest = l
         // Ignore rough fixes for arrivals; they jump around by kilometres.
         if (l.hasAccuracy() && l.accuracy > 1500f) return
         for (p in all()) {

@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var trip: TripMeter
     private lateinit var prayers: PrayerTimes
     private lateinit var places: Places
+    private val phone = PhoneLink { lat, lon, acc -> places.fromPhone(lat, lon, acc) }
     private lateinit var feed: WeatherFeed
     private lateinit var prefs: SharedPreferences
     private var lastGear = CarDecode.Gear.UNKNOWN
@@ -91,6 +92,8 @@ class MainActivity : Activity() {
             ambient.placeAtMs = System.currentTimeMillis()
         }
         prayers = PrayerTimes(prefs, { feed.location() }) { updateInfo() }
+        // Stays listening while the app is open in the background too, so the phone keeps its link.
+        phone.start()
 
         media = MediaWatcher(this) { np -> ambient.setNowPlaying(np, media.hasAccess()) }
 
@@ -129,6 +132,11 @@ class MainActivity : Activity() {
         main.post(weatherTick)
         main.post(infoTick)
         ambient.invalidate()
+    }
+
+    override fun onDestroy() {
+        phone.stop()
+        super.onDestroy()
     }
 
     override fun onPause() {
@@ -302,7 +310,7 @@ class MainActivity : Activity() {
         }
         val b = dialog().setTitle("Places")
             .setMessage(head + "\n\n" + (if (list.isEmpty()) "No places saved yet." else "Saved places:\n\n" + rows.joinToString("\n\n")) +
-                "\n\nLOCATION SERVICE\n" + places.diagnostics() + "\n\nCAR'S OWN GPS SIGNALS\n" + car.gpsDiagnostics())
+                "\n\nPHONE GPS (Ambient GPS app)\n" + phone.diagnostics() + "\n\nLOCATION SERVICE\n" + places.diagnostics() + "\n\nCAR'S OWN GPS SIGNALS\n" + car.gpsDiagnostics())
             .setPositiveButton("Save this spot") { _, _ -> saveSpot() }
             .setNegativeButton("Close", null)
         if (!places.allowed()) b.setNeutralButton("Allow location") { _, _ -> askForLocationOnce(force = true) }

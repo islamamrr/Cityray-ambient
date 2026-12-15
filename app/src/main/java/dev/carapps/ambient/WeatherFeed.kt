@@ -155,6 +155,7 @@ class WeatherFeed(
     private fun clock(ms: Long) = java.text.SimpleDateFormat("HH:mm", Locale.US).format(java.util.Date(ms))
 
     fun location(): Triple<Double, Double, String> {
+        Places.latest?.let { if (System.currentTimeMillis() - it.time < 6 * 3_600_000L) return Triple(it.latitude, it.longitude, "here") }
         val lm = context.getSystemService(LocationManager::class.java)
         val allowed = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
