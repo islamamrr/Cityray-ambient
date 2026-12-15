@@ -144,7 +144,7 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
         car.stop()
     }
 
-    private val connect = object : Runnable {
+    private val connect: Runnable = object : Runnable {
         override fun run() {
             if (!running) return
             if (!signals.connect(car)) {
@@ -175,7 +175,7 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
     }
 
     /** Reads every found signal. Runs on change and twice a second, so a missed event doesn't stick. */
-    private val poll = object : Runnable {
+    private val poll: Runnable = object : Runnable {
         override fun run() {
             if (!running) return
             bg?.removeCallbacks(this)
@@ -203,7 +203,7 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
     }
 
     /** The body module's own functions, a second route to wipers and windows. Every 2 s on the slow thread; off for good if a call is slow. */
-    private val funcs = object : Runnable {
+    private val funcs: Runnable = object : Runnable {
         override fun run() {
             if (!running || funcsOff) return
             for ((name, idZone) in FUNCS) {
