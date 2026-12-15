@@ -92,7 +92,7 @@ class Places(
                 (lk?.let { ", last fix " + ((System.currentTimeMillis() - it.time) / 60000) + " min ago" } ?: ", no fix") +
                 (providerNotes[p]?.let { ", $it" } ?: "")
         }
-        lines += "Fixes received since start: $fixes"
+        lines += "Fixes received since start: $fixes (from the car's own GPS: $carFixes)"
         lines += "GPS chip: " + (if (gnssStarted) "started" else "not started") + ", satellites seen $satsSeen, used $satsUsed"
         lines += "GPS sentences (NMEA): $nmeaLines" + (if (lastNmea.isNotEmpty()) ", last: $lastNmea" else "")
         return lines.joinToString("\n")
@@ -177,6 +177,20 @@ class Places(
     }
 
     fun nearest(): Pair<Place, Float>? = all().mapNotNull { p -> distanceTo(p)?.let { p to it } }.minByOrNull { it.second }
+
+    private var carFixes = 0
+
+    /** A position from the car's own GPS (through its signals), used when Android has none. */
+    fun fromCar(lat: Double, lon: Double) {
+        if (lat.isNaN() || lon.isNaN()) return
+        val l = last
+        if (l != null && l.provider != "car" && System.currentTimeMillis() - l.time < 60_000) return
+        val loc = Location("car").apply {
+            latitude = lat; longitude = lon; accuracy = 30f; time = System.currentTimeMillis()
+        }
+        carFixes++
+        update(loc)
+    }
 
     /** For testing from settings: pretend we just arrived at [p]. */
     fun simulate(p: Place) {

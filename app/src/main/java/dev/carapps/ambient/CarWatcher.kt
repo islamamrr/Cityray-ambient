@@ -42,6 +42,9 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
         val horn: Boolean = false,
         /** The car's total distance in km, or NaN if the car doesn't share it. */
         val odometerKm: Double = Double.NaN,
+        /** Position from the car's own GPS (telematics unit), when it shares one. NaN otherwise. */
+        val lat: Double = Double.NaN,
+        val lon: Double = Double.NaN,
     )
 
     private val car = EcarxCar(context)
@@ -136,6 +139,9 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
                 return
             }
             found.clear()
+            // The car's own GPS position, if the head unit hears it: SPA names it PosnLat / PosnLgt.
+            gpsIds.clear()
+            for ((n, id) in signals.ids) if (GPS.containsMatchIn(n) && !NOISE.containsMatchIn(n)) gpsIds[n] = id
             val byLower = signals.ids.entries.associate { it.key.lowercase() to it }
             for (name in WANTED) {
                 val hit = byLower[name.lowercase()] ?: continue
@@ -144,6 +150,8 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
             // Some named ids aren't in the car; one bad id makes the service refuse the whole list.
             val usable = signals.usable(found.values)
             found.entries.retainAll { it.value in usable }
+            val gpsUsable = signals.usable(gpsIds.values)
+            gpsIds.entries.retainAll { it.value in gpsUsable }
             signals.subscribe(found.values) { _, _ -> bg?.post(poll) }
             bg?.post(poll)
         }
@@ -159,6 +167,10 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
                 val n = signals.number(id) ?: continue
                 v[name] = n.toFloat()
                 raw[name] = n.toString()
+            }
+            for ((name, id) in gpsIds) {
+                val n = signals.number(id) ?: continue
+                gpsRaw[name] = n.toDouble()
             }
             // The body module's own functions: a second route to wipers and windows.
             for ((name, idZone) in FUNCS) {
@@ -258,6 +270,8 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
             windowRear = windowPct(v["BCM_FUNC_WINDOW_CURRENT_POS rear left"]) ?: window(v["WinPosnStsAtReLe"]),
             horn = on("ActvOfHorn"),
             odometerKm = odo,
+            lat = pickCoord("Lat", -90.0..90.0),
+            lon = pickCoord("Lgt|Lon", -180.0..180.0),
             // The sensor API's speed wins; the raw signal fills in when it is missing.
             speedKmh = if (state.speedKmh.isNaN()) v["VehSpdLgtA"]?.takeIf { it in 0f..300f } ?: Float.NaN else state.speedKmh,
         )
@@ -278,6 +292,29 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
         }
     }
 
+    private val gpsIds = LinkedHashMap<String, Int>()
+    private val gpsRaw = LinkedHashMap<String, Double>()
+
+    /** GPS signals the car names, with their latest values, for the Places screen. */
+    fun gpsDiagnostics(): String = if (!signals.isConnected) "Car signals not connected."
+    else if (gpsIds.isEmpty()) "The car names no position signals."
+    else gpsIds.keys.joinToString("\n") { n -> "$n = " + (gpsRaw[n]?.toString() ?: "?") }
+
+    /**
+     * A coordinate from the car's position signals. Some cars send degrees, others raw units
+     * (for example milliarcseconds), so try the common scales and keep the first in range that
+     * isn't zero.
+     */
+    private fun pickCoord(pattern: String, range: ClosedFloatingPointRange<Double>): Double {
+        val re = Regex("Posn($pattern)", RegexOption.IGNORE_CASE)
+        val v = gpsRaw.entries.firstOrNull { re.containsMatchIn(it.key) && it.value != 0.0 }?.value ?: return Double.NaN
+        for (scale in doubleArrayOf(1.0, 1e-6, 1e-7, 1.0 / 3_600_000.0, 1.0 / 3600.0)) {
+            val d = v * scale
+            if (d in range && kotlin.math.abs(d) > 0.5) return d
+        }
+        return Double.NaN
+    }
+
     /** BCM_FUNC_WINDOW_CURRENT_POS: 0 closed to 100 open. Null when the car doesn't answer. */
     private fun windowPct(raw: Float?): Float? = raw?.takeIf { it in 0f..100f }?.let { it / 100f }
 
@@ -292,6 +329,7 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
     companion object {
         private val HUNT = Regex("Win|Horn|Wip|ExtrLtg|Sunroof|Roof|Door|Trunk|Hood|Lamp|Light", RegexOption.IGNORE_CASE)
 
+        private val GPS = Regex("Posn(Lat|Lgt|Lon|Alti|Dir|Spd)|Satlt|Gnss|Gps", RegexOption.IGNORE_CASE)
         private val NOISE = Regex("(Chks|Cntr|Crc|Timeout|Qf)$|^TiAndDate|AmbTRaw|CmptmtT|EngFuCns|AsyObjType")
 
         /** Body-module functions read alongside the raw signals: name -> (id, zone). */

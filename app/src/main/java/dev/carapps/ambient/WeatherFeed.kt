@@ -89,8 +89,9 @@ class WeatherFeed(
         thread(name = "weather", isDaemon = true) {
             val outcome = runCatching {
                 val q = String.format(Locale.US, "latitude=%.2f&longitude=%.2f", lat, lon)
-                val wx = JSONObject(get("api.open-meteo.com/v1/forecast?$q&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m&timezone=auto"))
-                    .getJSONObject("current")
+                val root = JSONObject(get("api.open-meteo.com/v1/forecast?$q&current=temperature_2m,weather_code,cloud_cover,wind_speed_10m&timezone=auto"))
+                if (root.has("utc_offset_seconds")) prefs.edit().putInt(SunClock.KEY, root.getInt("utc_offset_seconds")).apply()
+                val wx = root.getJSONObject("current")
                 var kind = Weather.fromWmo(wx.optInt("weather_code", 0), wx.optInt("cloud_cover", -1))
                 // Dust: above ~150 µg/m³ the sky over Cairo turns orange.
                 val dust = runCatching {

@@ -83,6 +83,7 @@ class MainActivity : Activity() {
             ambient.carSaysDark = st.dark
             ambient.car = st
             trip.update(st.speedKmh, st.odometerKm, System.currentTimeMillis())
+            places.fromCar(st.lat, st.lon)
             if (tempChanged) applyWeather()
         }
         places = Places(this, prefs) { p ->
@@ -154,6 +155,7 @@ class MainActivity : Activity() {
 
     private fun updateInfo() {
         val now = System.currentTimeMillis()
+        ambient.sunOffsetH = SunClock.hours(prefs, feed.location().second, now)
         val parts = ArrayList<String>()
         if (prayersOn()) {
             val since = prayers.secondsSinceLast(now)
@@ -253,7 +255,7 @@ class MainActivity : Activity() {
             (if (ambient.weatherSource == "live") "from the live reading" else "from the offline choice") +
             (live?.let { " (last live reading ${clock(it.fetchedAt)}: ${it.weather.label})" } ?: " (no live reading yet)")
         liveText("Internet and data", { tv ->
-            fun show() { tv.text = (lines + listOf("", shownNow, "Weather: ${feed.status.ifEmpty { "no try yet" }}", "Prayer times: ${prayers.status.ifEmpty { "nothing downloaded yet" }}")).joinToString("\n\n") }
+            fun show() { tv.text = (lines + listOf("", shownNow, "Weather: ${feed.status.ifEmpty { "no try yet" }}", "Prayer times: ${prayers.status.ifEmpty { "nothing downloaded yet" }}", SunClock.describe(prefs, lon, System.currentTimeMillis()))).joinToString("\n\n") }
             show()
             ConnectionCheck.run(this, lat, lon, place, { line ->
                 if (lines.firstOrNull() == "Testing now…") lines.clear()
@@ -300,7 +302,7 @@ class MainActivity : Activity() {
         }
         val b = dialog().setTitle("Places")
             .setMessage(head + "\n\n" + (if (list.isEmpty()) "No places saved yet." else "Saved places:\n\n" + rows.joinToString("\n\n")) +
-                "\n\nLOCATION SERVICE\n" + places.diagnostics())
+                "\n\nLOCATION SERVICE\n" + places.diagnostics() + "\n\nCAR'S OWN GPS SIGNALS\n" + car.gpsDiagnostics())
             .setPositiveButton("Save this spot") { _, _ -> saveSpot() }
             .setNegativeButton("Close", null)
         if (!places.allowed()) b.setNeutralButton("Allow location") { _, _ -> askForLocationOnce(force = true) }

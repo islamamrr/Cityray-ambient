@@ -174,7 +174,7 @@ class PrayerTimes(
     private fun calculate(c: Calendar): List<Int> {
         val (lat, lon, _) = location()
         val y = c.get(Calendar.YEAR); val m = c.get(Calendar.MONTH) + 1; val d = c.get(Calendar.DAY_OF_MONTH)
-        val tz = TimeZone.getDefault().getOffset(c.timeInMillis) / 3_600_000.0
+        val tz = SunClock.hours(prefs, lon, c.timeInMillis)
         // Julian day at noon, sun position from the standard low-precision formulas.
         val a = (14 - m) / 12
         val yy = y + 4800 - a

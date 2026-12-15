@@ -118,6 +118,8 @@ class AmbientView(context: Context) : View(context) {
 
     /** A short line under the date, such as "Asr 14:42  ·  Trip 23 km". Empty hides it. */
     var infoLine = ""
+    /** UTC offset (hours) matching the wall clock, for sunrise and sunset; NaN uses the device's. */
+    var sunOffsetH = Double.NaN
 
     /** A place the car just reached, and when (epoch ms), for the welcome sign. */
     var placeName: String? = null
@@ -402,7 +404,8 @@ class AmbientView(context: Context) : View(context) {
         val bmp = sceneBitmap ?: return
         val hour = cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60.0 +
             cal.get(Calendar.SECOND) / 3600.0
-        val offsetH = TimeZone.getDefault().getOffset(now) / 3_600_000.0
+        // The place's own UTC offset, not the head unit's time zone, which may be left on China.
+        val offsetH = if (sunOffsetH.isNaN()) TimeZone.getDefault().getOffset(now) / 3_600_000.0 else sunOffsetH
         sc.musicPlaying = nowPlaying?.isPlaying == true
         sc.albumArt = artPixels(nowPlaying?.art)
         sc.prayerAge = prayerAge
