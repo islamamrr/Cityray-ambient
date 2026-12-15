@@ -52,6 +52,12 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
     private val main = Handler(Looper.getMainLooper())
     private var worker: HandlerThread? = null
     private var bg: Handler? = null
+    /** Slow, risky calls (body-module functions, the hunt) get their own thread, so they can never stall the signal reads. */
+    private var slowThread: HandlerThread? = null
+    private var slow: Handler? = null
+    private var lastPollMs = 0L
+    private var funcsOff = false
+    private val funcVals = java.util.concurrent.ConcurrentHashMap<String, Float>()
     private var running = false
     private var tries = 0
 
@@ -60,13 +66,15 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
 
     /** Signal name -> id, for the signals this car has. */
     private val found = LinkedHashMap<String, Int>()
-    private val raw = LinkedHashMap<String, String>()
+    private val raw = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** One line per signal with its latest raw value, for the settings screen. */
     fun diagnostics(): String {
         val head = when {
             !running -> "Not running."
-            signals.isConnected -> "Car signals connected (${signals.route}). Found ${found.size} of ${WANTED.size}."
+            signals.isConnected -> "Car signals connected (${signals.route}). Found ${found.size} of ${WANTED.size}, last read " +
+                (if (lastPollMs == 0L) "never" else "${(System.currentTimeMillis() - lastPollMs) / 1000} s ago") + "." +
+                (signals.lastError?.let { " Last error: ${it.take(80)}" } ?: "") + (if (funcsOff) " Body-module functions switched off (too slow)." else "")
             else -> "Car signals not connected" + (signals.lastError?.let { ": $it" } ?: ".")
         }
         val s = state
@@ -115,6 +123,9 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
         val t = HandlerThread("car-signals").also { it.start() }
         worker = t
         bg = Handler(t.looper)
+        val st = HandlerThread("car-slow").also { it.start() }
+        slowThread = st
+        slow = Handler(st.looper)
         tries = 0
         bg?.post(connect)
     }
@@ -122,10 +133,14 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
     fun stop() {
         running = false
         bg?.removeCallbacksAndMessages(null)
+        slow?.removeCallbacksAndMessages(null)
         runCatching { signals.disconnect() }
         worker?.quitSafely()
         worker = null
         bg = null
+        slowThread?.quitSafely()
+        slowThread = null
+        slow = null
         car.stop()
     }
 
@@ -154,6 +169,8 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
             gpsIds.entries.retainAll { it.value in gpsUsable }
             signals.subscribe(found.values) { _, _ -> bg?.post(poll) }
             bg?.post(poll)
+            slow?.removeCallbacks(funcs)
+            slow?.post(funcs)
         }
     }
 
@@ -162,6 +179,12 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
         override fun run() {
             if (!running) return
             bg?.removeCallbacks(this)
+            if (!signals.isConnected) {
+                // The car's signal service went away: connect again rather than read nothing forever.
+                tries = 0
+                bg?.post(connect)
+                return
+            }
             val v = HashMap<String, Float>()
             for ((name, id) in found) {
                 val n = signals.number(id) ?: continue
@@ -172,14 +195,26 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
                 val n = signals.number(id) ?: continue
                 gpsRaw[name] = n.toDouble()
             }
-            // The body module's own functions: a second route to wipers and windows.
-            for ((name, idZone) in FUNCS) {
-                val n = runCatching { car.functionValue(idZone.first, idZone.second) }.getOrNull() ?: continue
-                v[name] = n.toFloat()
-                raw[name] = "0x" + Integer.toHexString(n) + " ($n)"
-            }
+            v.putAll(funcVals)
+            lastPollMs = System.currentTimeMillis()
             main.post { if (running) update(decode(v)) }
             bg?.postDelayed(this, 500L)
+        }
+    }
+
+    /** The body module's own functions, a second route to wipers and windows. Every 2 s on the slow thread; off for good if a call is slow. */
+    private val funcs = object : Runnable {
+        override fun run() {
+            if (!running || funcsOff) return
+            for ((name, idZone) in FUNCS) {
+                val t0 = System.currentTimeMillis()
+                val n = runCatching { car.functionValue(idZone.first, idZone.second) }.getOrNull()
+                if (System.currentTimeMillis() - t0 > 800) { funcsOff = true; funcVals.clear(); return }
+                if (n == null) { funcVals.remove(name); continue }
+                funcVals[name] = n.toFloat()
+                raw[name] = "0x" + Integer.toHexString(n) + " ($n)"
+            }
+            slow?.postDelayed(this, 2000L)
         }
     }
 
@@ -193,18 +228,18 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
     fun startHunt() {
         huntStart.clear(); huntSeen.clear()
         hunting = true
-        bg?.post(hunt)
+        slow?.post(hunt)
     }
 
     fun stopHunt() {
         hunting = false
-        bg?.removeCallbacks(hunt)
+        slow?.removeCallbacks(hunt)
     }
 
     /** Signals that changed since [startHunt], each with the values it went through. */
     fun huntReport(): String {
         if (!signals.isConnected) return "Car signals not connected."
-        if (huntSeen.isEmpty()) return "Nothing has changed yet. Watching all ${signals.ids.size} signals and ${huntFunctions?.size ?: 0} functions. Move a window, honk, use the wipers or the lights."
+        if (huntSeen.isEmpty()) return "Nothing has changed yet. Watching ${huntIds?.size ?: 0} signals and ${huntFunctions?.size ?: 0} functions. Move a window, honk, use the wipers or the lights."
         // Likely ones (windows, horn, wipers, lights, doors) first, then everything else.
         return huntSeen.entries.sortedBy { if (HUNT.containsMatchIn(it.key)) 0 else 1 }
             .joinToString("\n") { (n, vals) -> "$n: " + vals.takeLast(8).joinToString(" > ") }
@@ -212,7 +247,10 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
 
     private val hunt = object : Runnable {
         override fun run() {
-            if (!running || !hunting) return
+            if (!running || !hunting || !signals.isConnected) return
+            // Only signals that answered once: asking the service for ids the car lacks, over and
+            // over, is what broke all signal reads in 0.7.3.
+            if (huntIds == null) huntIds = signals.ids.filter { (n, id) -> !NOISE.containsMatchIn(n) && signals.number(id) != null }
             if (huntFunctions == null) huntFunctions = runCatching {
                 EcarxCatalog.get(context).functions.filter { car.functionStatus(it.id) == "active" || car.functionStatus(it.id, Zone.DRIVER) == "active" }
             }.getOrDefault(emptyList())
@@ -222,16 +260,16 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
                     note("fn ${f.name}" + (if (z == Zone.DRIVER) " (driver)" else ""), n.toFloat())
                 }
             }
-            for ((name, id) in signals.ids) {
-                if (NOISE.containsMatchIn(name)) continue
+            for ((name, id) in huntIds!!) {
                 val v = signals.number(id)?.toFloat() ?: continue
                 note(name, v)
             }
-            bg?.postDelayed(this, 1000L)
+            slow?.postDelayed(this, 1000L)
         }
     }
 
     private var huntFunctions: List<EcarxCatalog.Entry>? = null
+    private var huntIds: Map<String, Int>? = null
 
     private fun note(name: String, v: Float) {
         val first = huntStart.getOrPut(name) { v }
@@ -266,8 +304,8 @@ class CarWatcher(private val context: Context, private val onChange: (State) -> 
             turnLeft = on("ExtrLtgStsTurnIndrLe"),
             turnRight = on("ExtrLtgStsTurnIndrRi"),
             wipers = wipers,
-            windowFront = windowPct(v["BCM_FUNC_WINDOW_CURRENT_POS driver"]) ?: window(v["WinPosnStsAtDrvr"]),
-            windowRear = windowPct(v["BCM_FUNC_WINDOW_CURRENT_POS rear left"]) ?: window(v["WinPosnStsAtReLe"]),
+            windowFront = if (v.containsKey("WinPosnStsAtDrvr")) window(v["WinPosnStsAtDrvr"]) else windowPct(v["BCM_FUNC_WINDOW_CURRENT_POS driver"]) ?: 0f,
+            windowRear = if (v.containsKey("WinPosnStsAtReLe")) window(v["WinPosnStsAtReLe"]) else windowPct(v["BCM_FUNC_WINDOW_CURRENT_POS rear left"]) ?: 0f,
             horn = on("ActvOfHorn"),
             odometerKm = odo,
             lat = pickCoord("Lat", -90.0..90.0),
