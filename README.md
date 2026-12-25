@@ -83,3 +83,15 @@ A trivia game for two teams on the touch screen, in Arabic or English.
 - Park only: it pauses behind a "Shift to P" screen when the car leaves P.
 
 GitHub Actions uploads it as the **QuizDuel-apk** artifact.
+
+---
+
+# Car Installer
+
+A phone app that installs APKs on the Cityray head unit with button presses, instead of typing the Termux steps. It lives in `installer/` and builds as `CarInstaller-apk`.
+
+1. Put the APKs in a `CR26` folder on a USB stick and plug it into the car.
+2. Join the phone to the car's Wi-Fi hotspot.
+3. In the app: **Connect**, **Find USB and apps**, **Install apps**, then **Restart car screen**.
+
+It uses the head unit's telnet shell (`android.local`, port 23), like Kamel's installer, but waits for each command and shows what the car answered, so a failed install shows its real error. Settings and Stealth APKs are unticked by default. **Fix accessibility** (optional) turns on the accessibility services and background exemptions for helper apps that are installed, keeping the ones already on.
