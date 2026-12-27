@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Runs on Islam's phone, not the head unit: sends the phone's GPS to the Ambient app over Bluetooth.
+// Runs on Islam's phone, not the head unit: sends the phone's GPS to Ambient and Fog of War over Bluetooth.
 android {
     namespace = "dev.carapps.ambientgps"
     compileSdk = 35
@@ -14,8 +14,8 @@ android {
         // 30 keeps Bluetooth permissions granted at install and lets the service start from the
         // "car connected" broadcast; newer phones still install and run it.
         targetSdk = 30
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
     }
 
     signingConfigs {

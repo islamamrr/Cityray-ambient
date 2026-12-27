@@ -59,13 +59,16 @@ class HopGame(w: Int, h: Int) : RoadTripScene(w, h) {
         if (t - bumpAt < 0.5) { up = max(up, abs(sin((t - bumpAt) * 4 * PI)) * 4 * (1 - (t - bumpAt) / 0.5)) }
     }
 
+    /** Obstacles stay readable at night. */
+    private fun lit(c: Int) = mix(shade(c, 0f), c, 0.45f * night)
+
     private fun drawThing(o: Thing, x: Int, y: Int) {
         when (o.kind) {
-            0 -> for (dx in 0..15) { val hh = (sin(dx / 15.0 * PI) * 4).roundToInt(); for (k in 0..hh) put(x + dx, y - k, shade(if (dx / 4 % 2 == 0) 0xF0C840 else 0x2A2A30, 0f)) }
-            1 -> for (dy in 0..3) for (dx in 0..17) { val q = (dx - 8.5) * (dx - 8.5) / 72 + (dy - 1.5) * (dy - 1.5) / 4; if (q <= 1) put(x + dx, y - 1 + dy, if (dy == 0) shade(0x15151C, 0f) else shade(0x22222C, 0f)) }
-            2 -> { val fur = shade(0xE8A050, 0f); val woke = o.hit || abs(x - carLeft - 70) < 30; rect(x, y - 3, x + 9, y, fur); rect(x + 2, y - 4, x + 7, y - 4, fur); rect(x + 7, y - 6, x + 11, y - 2, fur); put(x + 7, y - 7, fur); put(x + 11, y - 7, fur); put(x + 8, y - 4, 0x201818); put(x + 10, y - 4, 0x201818); if (woke) bubble(x + 6, y - 18, if (o.hit) "MEOW!" else "?") else TinyFont.draw(this, "Z", x + 12, y - 12 - ((t * 4) % 5).toInt(), 0xFFFFFF, 0.8f) }
-            3 -> { val wd = shade(0xA8743E, 0f); val dk = shade(0x7A5028, 0f); for (k in 0..11) rect(x, y - k, x + 13, y - k, if (k % 4 == 3) dk else wd); for (k in 0..3) { val mx = x + 2 + k * 3; disc(mx, y - 13, 2f, shade(0x3A8A44, 0f)); put(mx, y - 14, shade(0x9AD070, 0f)) } }
-            else -> { for (k in 0..10) { val hw = (10 - k) / 3 + 1; rect(x + 4 - hw, y - k, x + 4 + hw, y - k, shade(if (k in 4..6) 0xF4F4F0 else 0xF07830, 0f)) }; rect(x - 1, y, x + 9, y, shade(0xD86020, 0f)) }
+            0 -> for (dx in 0..15) { val hh = (sin(dx / 15.0 * PI) * 4).roundToInt(); for (k in 0..hh) put(x + dx, y - k, lit(if (dx / 4 % 2 == 0) 0xF0C840 else 0xF4F4F0)) }
+            1 -> for (dy in 0..3) for (dx in 0..17) { val q = (dx - 8.5) * (dx - 8.5) / 72 + (dy - 1.5) * (dy - 1.5) / 4; if (q <= 1) put(x + dx, y - 1 + dy, if (dy == 0) lit(0x15151C) else lit(0x22222C)) }
+            2 -> { val fur = lit(0xE8A050); val woke = o.hit || abs(x - carLeft - 70) < 30; rect(x, y - 3, x + 9, y, fur); rect(x + 2, y - 4, x + 7, y - 4, fur); rect(x + 7, y - 6, x + 11, y - 2, fur); put(x + 7, y - 7, fur); put(x + 11, y - 7, fur); put(x + 8, y - 4, 0x201818); put(x + 10, y - 4, 0x201818); if (woke) bubble(x + 6, y - 18, if (o.hit) "MEOW!" else "?") else TinyFont.draw(this, "Z", x + 12, y - 12 - ((t * 4) % 5).toInt(), 0xFFFFFF, 0.8f) }
+            3 -> { val wd = lit(0xA8743E); val dk = lit(0x7A5028); for (k in 0..11) rect(x, y - k, x + 13, y - k, if (k % 4 == 3) dk else wd); for (k in 0..3) { val mx = x + 2 + k * 3; disc(mx, y - 13, 2f, lit(0x3A8A44)); put(mx, y - 14, lit(0x9AD070)) } }
+            else -> { for (k in 0..10) { val hw = (10 - k) / 3 + 1; rect(x + 4 - hw, y - k, x + 4 + hw, y - k, lit(if (k in 4..6) 0xF4F4F0 else 0xF07830)) }; rect(x - 1, y, x + 9, y, lit(0xD86020)) }
         }
         if (o.hit && t - bumpAt < 0.6) bubble(carLeft + 34, carBaseTop - 14, "OUCH")
     }

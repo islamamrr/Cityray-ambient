@@ -38,7 +38,7 @@ class MainActivity : Activity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad, pad, pad) }
 
         col.addView(TextView(this).apply {
-            text = "Sends this phone's location to the Ambient app in the car, over Bluetooth. " +
+            text = "Sends this phone's location to the Ambient and Fog of War apps in the car, over Bluetooth. " +
                 "It starts by itself when the car's Bluetooth connects and stops when it disconnects."
             textSize = 16f
         })

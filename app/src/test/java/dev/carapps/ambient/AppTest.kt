@@ -27,14 +27,16 @@ class AppTest {
         repeat(4) { v.draw(Canvas(b)); Thread.sleep(30) }
         File(out, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
-    private fun ready(v: AmbientView) { repeat(60) { v.draw(Canvas(Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888))); Thread.sleep(50); ShadowLooper.idleMainLooper() } }
+    private fun ready(v: AmbientView) { repeat(60) { v.draw(Canvas(Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888))); Thread.sleep(25); ShadowLooper.idleMainLooper() } }
     private fun touch(v: AmbientView, vararg p: Pair<Float, Float>) {
         val t0 = System.currentTimeMillis()
         p.forEachIndexed { i, (x, y) -> v.onTouchEvent(MotionEvent.obtain(t0, t0 + i * 16, if (i == 0) 0 else if (i == p.size - 1) 1 else 2, x, y, 0)) }
     }
 
     @Test fun worlds() {
-        val v = AmbientView(RuntimeEnvironment.getApplication())
+        // The view builds its worlds only once it is in a window, as it is in the app.
+        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val v = AmbientView(a); a.setContentView(v); ShadowLooper.idleMainLooper()
         v.layout(0, 0, 1080, 1920)
         val seen = ArrayList<String>(); var wiped = 0; var over = -1
         v.listener = object : AmbientView.Listener {
@@ -45,9 +47,9 @@ class AppTest {
         val art = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFCC6644.toInt()) }
         v.setNowPlaying(NowPlaying(title = "Nour El Ein", artist = "Amr Diab", art = art, isPlaying = true, appLabel = "Music"), true)
         v.outsideTempC = 17f; v.infoLine = "Asr 14:42  ·  Trip 23.4 km"; v.tourKm = 900.0; v.carDust = 0.9f
-        for (th in 3..8) { v.themeIndex = th; val a = System.nanoTime(); ready(v); shot(v, AmbientView.THEME_NAMES[th].replace(' ', '-')); assertTrue(AmbientView.THEME_NAMES[th] + " draws", v.currentWorldReady()) }
+        for (th in AmbientView.FIRST_WORLD until AmbientView.THEME_COUNT) { v.themeIndex = th; ready(v); shot(v, AmbientView.THEME_NAMES[th].replace(' ', '-')); assertTrue(AmbientView.THEME_NAMES[th] + " draws", v.currentWorldReady()) }
         // Rub the car on the road trip.
-        v.themeIndex = 3; ready(v)
+        v.themeIndex = AmbientView.ROAD; ready(v)
         touch(v, *(0..12).map { (240f + it * 12) to 1205f + (it % 2) * 12 }.toTypedArray()); println("wiped $wiped, dust ${v.carDust}"); assertTrue("rubbing cleans the car", wiped > 0)
         // Tap the clock: the day plays.
         touch(v, 540f to 450f, 540f to 450f); Thread.sleep(6000); shot(v, "daylapse")

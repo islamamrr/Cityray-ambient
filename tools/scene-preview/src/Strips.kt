@@ -173,3 +173,24 @@ fun speed() {
         println("$n: build ${(b - a) / 1_000_000} ms, day ${r[0]} ms, night ${r[1]} ms")
     }
 }
+
+fun games(out: File) {
+    fun g(presses: List<Int>, frames: Int, land: Int, hour: Double) = HopGame(360, 640).also { s ->
+        s.landscapeOverride = land
+        for (i in 0 until frames) { s.render(1_765_000_000_000L + i * 33L, hour, 350, 2.0, 2, 2026, 12, 14); if (i in presses) s.press() }
+    }
+    strips(listOf(
+        Close("hop", g(listOf(68), 82, RoadTripScene.CITY, 11.0)), Close("ouch", g(listOf(), 88, RoadTripScene.COAST, 16.5)),
+        Close("over", g(listOf(), 420, RoadTripScene.DESERT, 21.0)), Close("things", g(listOf(75, 160, 250, 330, 420, 510, 600), 640, RoadTripScene.DELTA, 11.0)),
+    ), File(out, "game.png"), y0 = 250, y1 = 460)
+}
+
+fun seats(out: File) {
+    fun r(l: Int) = SeatWorld(360, 640).apply { land = l }
+    val b = 1_765_000_000_000L
+    strips(listOf(
+        Close("desert", run(r(0), 10.0, epoch = b, frames = 30)), Close("coast sunset 80", run(r(2), 16.6, epoch = b + 60_000, frames = 30) { it.carSpeedKmh = 80f; it.turnRight = true }),
+        Close("city night rain", run(r(3), 21.0, epoch = b + 133_000, weather = Weather.RAIN, frames = 40) { it.carSpeedKmh = 46f; it.musicPlaying = true }), Close("nile", run(r(1), 14.0, epoch = b + 200_000, frames = 30) { it.passenger = Passenger.CAT }),
+        Close("hills", run(r(4), 9.0, epoch = b + 260_000, frames = 130) { it.passenger = Passenger.DOG }), Close("old cairo", run(r(8), 20.0, epoch = b + 331_000, frames = 30)),
+    ), File(out, "seat.png"), y0 = 250, y1 = 460, scale = 2, cols = 3)
+}

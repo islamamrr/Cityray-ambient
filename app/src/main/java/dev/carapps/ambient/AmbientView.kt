@@ -30,6 +30,7 @@ import dev.carapps.ambient.scene.PixelWorld
 import dev.carapps.ambient.scene.ReefWorld
 import dev.carapps.ambient.scene.RoadTripScene
 import dev.carapps.ambient.scene.RoofWorld
+import dev.carapps.ambient.scene.SeatWorld
 import dev.carapps.ambient.scene.Weather
 import java.util.Calendar
 import java.util.Locale
@@ -210,6 +211,7 @@ class AmbientView(context: Context) : View(context) {
                     CAMP -> CampWorld(sw, sh)
                     REEF -> ReefWorld(sw, sh)
                     MOON -> MoonWorld(sw, sh)
+                    SEAT -> SeatWorld(sw, sh)
                     else -> MapWorld(sw, sh)
                 }
             }.getOrNull()
@@ -553,6 +555,7 @@ class AmbientView(context: Context) : View(context) {
             sc.placeName = placeName
             sc.placeAge = if (placeName == null) Double.NaN else (now - placeAtMs) / 1000.0
         }
+        if (sc is SeatWorld) sc.land = if (d != null && d.landscape >= 0) d.landscape else landscape
         if (sc is MapWorld) { sc.tourKm = tourKm; sc.hereLat = hereLat; sc.hereLon = hereLon; sc.pins = pins }
         val k = car
         if (k != null && game == null) {
@@ -945,12 +948,13 @@ class AmbientView(context: Context) : View(context) {
     companion object {
         const val FIRST_WORLD = 3
         const val ROAD = 3
-        const val ROOF = 4
-        const val CAMP = 5
-        const val REEF = 6
-        const val MOON = 7
-        const val MAP = 8
-        const val THEME_COUNT = 9
-        val THEME_NAMES = arrayOf("Minimal", "Gauge", "Aurora", "Road trip", "Cairo rooftop", "Desert camp", "Red Sea", "On the moon", "Map of Egypt")
+        const val SEAT = 4
+        const val ROOF = 5
+        const val CAMP = 6
+        const val REEF = 7
+        const val MOON = 8
+        const val MAP = 9
+        const val THEME_COUNT = 10
+        val THEME_NAMES = arrayOf("Minimal", "Gauge", "Aurora", "Road trip", "Driver's seat", "Cairo rooftop", "Desert camp", "Red Sea", "On the moon", "Map of Egypt")
     }
 }

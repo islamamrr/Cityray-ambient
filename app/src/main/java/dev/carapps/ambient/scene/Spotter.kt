@@ -38,7 +38,7 @@ object Spotter {
             s("eclipse", "Solar eclipse", "2 August 2027"), s("redmoon", "Red moon", "A lunar eclipse"), s("storks", "Storks", "On the map, spring and autumn"),
         )),
         Page("You and the car", listOf(
-            s("carwash", "Car wash", "Rub the dust off"), s("lap", "Round Egypt", "Finish the grand tour"), s("hop10", "Bump hopper", "Clear 10 in the game"), s("hop50", "Suspension saver", "Clear 50 in the game"),
+            s("quack", "The dashboard duck", "Sit in the driver's seat"), s("carwash", "Car wash", "Rub the dust off"), s("lap", "Round Egypt", "Finish the grand tour"), s("hop10", "Bump hopper", "Clear 10 in the game"), s("hop50", "Suspension saver", "Clear 50 in the game"),
         )),
     )
 

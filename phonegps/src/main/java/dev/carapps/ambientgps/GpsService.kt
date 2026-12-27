@@ -16,22 +16,87 @@ import android.location.LocationManager
 import android.os.Bundle
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import java.io.OutputStream
 import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 /**
- * While the car is connected: reads the phone's GPS every few seconds and sends each fix to the
- * Ambient app on the head unit over Bluetooth, as "lat,lon,accuracy_m,epoch_ms\n".
+ * While the car is connected: reads the phone's GPS every second and sends the fixes to the
+ * Ambient and Fog of War apps on the head unit over Bluetooth, each on its own connection, as
+ * "lat,lon,accuracy_m,epoch_ms,speed_mps,bearing_deg\n". The last two are empty when unknown.
  */
 class GpsService : Service() {
 
     private lateinit var lm: LocationManager
     @Volatile private var running = false
     @Volatile private var latest: Location? = null
-    @Volatile private var socket: BluetoothSocket? = null
-    @Volatile private var out: OutputStream? = null
-    private val lock = Object()
+
+    /** One app on the head unit. Its lines go out in order on its own thread, so a stuck app can't hold up the other. */
+    private inner class Target(val name: String, val uuid: UUID, val minGapMs: Long) {
+        @Volatile private var socket: BluetoothSocket? = null
+        @Volatile private var out: OutputStream? = null
+        private val writer = Executors.newSingleThreadExecutor()
+        @Volatile private var lastQueued = 0L
+        val connected: Boolean get() = out != null
+
+        @SuppressLint("MissingPermission")
+        fun connect(bt: BluetoothAdapter, address: String): Boolean {
+            val s = try {
+                bt.getRemoteDevice(address).createInsecureRfcommSocketToServiceRecord(uuid)
+            } catch (e: Exception) {
+                return false
+            }
+            return try {
+                s.connect()
+                socket = s
+                out = s.outputStream
+                // The service may have stopped while this was connecting.
+                if (!running) close()
+                running
+            } catch (e: Exception) {
+                runCatching { s.close() }
+                false
+            }
+        }
+
+        fun send(l: Location, force: Boolean = false) {
+            val o = out ?: return
+            val now = SystemClock.elapsedRealtime()
+            if (!force && now - lastQueued < minGapMs) return
+            lastQueued = now
+            val bytes = line(l).toByteArray()
+            runCatching {
+                writer.execute {
+                    try {
+                        o.write(bytes); o.flush()
+                        Link.sent++
+                    } catch (e: Exception) {
+                        if (out === o) close()
+                        showStatus()
+                    }
+                }
+            }
+        }
+
+        fun close() {
+            runCatching { socket?.close() }
+            socket = null; out = null
+        }
+
+        fun shutdown() {
+            close()
+            writer.shutdownNow()
+        }
+    }
+
+    // Fog of War wants every fix, to follow the road closely; Ambient only needs one now and then.
+    private val targets = listOf(
+        Target("Ambient", Link.UUID_AMBIENT, 2500L),
+        Target("Fog of War", Link.UUID_FOG, 0L),
+    )
 
     private val listener = object : LocationListener {
         override fun onLocationChanged(l: Location) {
@@ -41,7 +106,7 @@ class GpsService : Service() {
                 l.time - cur.time < 30_000) return
             latest = l
             Link.lastFix = String.format(Locale.US, "%.5f, %.5f (± %.0f m)", l.latitude, l.longitude, l.accuracy)
-            send(l)
+            targets.forEach { it.send(l) }
         }
         @Deprecated("Deprecated in Java") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
         override fun onProviderEnabled(p: String) {}
@@ -57,7 +122,7 @@ class GpsService : Service() {
         startForeground(1, notification("Sending your location to the car"))
         running = true
         try {
-            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 3000L, 5f, listener, Looper.getMainLooper())
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, listener, Looper.getMainLooper())
             runCatching { lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 10_000L, 20f, listener, Looper.getMainLooper()) }
         } catch (e: SecurityException) {
             Link.status = "Location isn't allowed. Open the app and allow it."
@@ -72,12 +137,15 @@ class GpsService : Service() {
     override fun onDestroy() {
         running = false
         runCatching { lm.removeUpdates(listener) }
-        closeSocket()
+        targets.forEach { it.shutdown() }
         Link.status = "Stopped."
         super.onDestroy()
     }
 
-    /** Keeps a Bluetooth connection to the car open, and repeats the latest fix every 10 s. */
+    /**
+     * Keeps a connection open to each app that is running on the head unit, one attempt at a time
+     * because Bluetooth lookups don't overlap well. Repeats the latest fix to keep the links alive.
+     */
     private fun linkLoop() {
         val bt = BluetoothAdapter.getDefaultAdapter()
         while (running) {
@@ -86,46 +154,30 @@ class GpsService : Service() {
                 Link.status = if (addr == null) "Pick your car in the app." else "Bluetooth is off."
                 pause(10_000); continue
             }
-            if (out == null) {
-                try {
-                    runCatching { bt.cancelDiscovery() }
-                    val s = bt.getRemoteDevice(addr).createInsecureRfcommSocketToServiceRecord(Link.UUID_GPS)
-                    s.connect()
-                    synchronized(lock) { socket = s; out = s.outputStream }
-                    Link.status = "Connected to ${Link.carName(this) ?: "the car"}."
-                    latest?.let { send(it) }
-                } catch (e: Exception) {
-                    closeSocket()
-                    Link.status = "Car not answering yet (is Ambient open on the screen?). Trying again…"
-                    pause(15_000); continue
-                }
+            for (t in targets) {
+                if (!running || t.connected) continue
+                runCatching { bt.cancelDiscovery() }
+                if (t.connect(bt, addr)) latest?.let { t.send(it, force = true) }
+                showStatus()
             }
             pause(10_000)
-            latest?.let { send(it) }
+            latest?.let { l -> targets.forEach { it.send(l) } }
         }
     }
 
-    private fun send(l: Location) {
-        val o = out ?: return
-        val line = String.format(Locale.US, "%.6f,%.6f,%.0f,%d\n", l.latitude, l.longitude, if (l.hasAccuracy()) l.accuracy else 20f, l.time)
-        thread(isDaemon = true) {
-            synchronized(lock) {
-                try {
-                    o.write(line.toByteArray()); o.flush()
-                    Link.sent++
-                } catch (e: Exception) {
-                    if (out === o) closeSocketLocked()
-                    Link.status = "Lost the car. Reconnecting…"
-                }
-            }
-        }
+    private fun showStatus() {
+        if (!running) return
+        val on = targets.filter { it.connected }
+        val car = Link.carName(this) ?: "the car"
+        Link.status = if (on.isEmpty()) "Car not answering yet (is Ambient or Fog of War open on the screen?). Trying again…"
+        else "Connected to $car: " + on.joinToString(" and ") { it.name } + "."
     }
 
-    private fun closeSocket() = synchronized(lock) { closeSocketLocked() }
-
-    private fun closeSocketLocked() {
-        runCatching { socket?.close() }
-        socket = null; out = null
+    private fun line(l: Location): String {
+        val speed = if (l.hasSpeed()) String.format(Locale.US, "%.1f", l.speed) else ""
+        val bearing = if (l.hasBearing()) String.format(Locale.US, "%.0f", l.bearing) else ""
+        return String.format(Locale.US, "%.6f,%.6f,%.0f,%d,%s,%s\n", l.latitude, l.longitude,
+            if (l.hasAccuracy()) l.accuracy else 20f, l.time, speed, bearing)
     }
 
     private fun pause(ms: Long) = runCatching { Thread.sleep(ms) }
