@@ -1,0 +1,41 @@
+name: Ambient app check
+
+# Runs the ambient app's screens and menus on Android 11 (Robolectric) and keeps the screenshots.
+on:
+  push:
+    paths:
+      - "app/**"
+      - "carlib/**"
+      - ".github/workflows/ambient-check.yml"
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      # Robolectric downloads Android itself from Maven Central, which sometimes says "too many requests".
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.13-sdk30
+
+      - name: Draw every world and open every menu
+        run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ambient-shots
+          path: app/build/shots/

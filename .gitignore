@@ -4,6 +4,10 @@ app/build/
 local.properties
 .idea/
 *.iml
+tools/scene-preview/out/
+tools/scene-preview/build/
+tools/scene-preview/.gradle/
+tools/scene-preview/.kotlin/
 player/src/main/assets/fonts/
 
 # Personal location data: never commit an exported fog file.
