@@ -2,8 +2,15 @@
 
 A full-screen ambient clock for the Geely Cityray's vertical 13" screen, with a now-playing card.
 
-- **Themes:** Road trip (the default), Minimal, Gauge, Aurora. Swipe left or right to switch.
-- **Road trip:** a white pixel-art Cityray drives through a slowly changing world under a chunky pixel clock, drawn at about 360 pixels across and 15 fps. The sky follows the real time (sunrise and sunset for the date, the real moon phase). The landscape changes every 20 minutes (Giza's desert, the Nile, the coast, Cairo, green hills). Weather comes live from Open-Meteo when online (including desert dust storms), otherwise from the settings: clear, cloudy, overcast, fog, drizzle, rain, thunderstorm, snow or dust. There's always something going on: far-lane traffic (microbuses, tuk-tuks, trucks, donkey carts), people, cats and cows by the road, trains, a dog racing the car, birds, planes and balloons, shooting stars, and every few minutes a rare easter egg. When music plays, notes float out of the car's window. It's playable: tap the car (5 quick taps for a surprise), the sun, the moon, clouds, the sky, the water or the verge, and swipe the road for a burst of speed. Hold anywhere for settings (live weather, offline weather, landscape, dim). Previews: `docs/road-trip/`; to render your own, `cd tools/scene-preview && gradle run --args="out"`.
+- **Themes:** eleven, swipe left or right to switch: three plain clocks (Minimal, Gauge, Aurora) and eight pixel worlds. In all the worlds the sky follows the real time, place and date: sunrise and sunset, the moon's phase, planets, meteor showers and eclipses. Weather comes live from Open-Meteo when online, otherwise from the settings.
+  - **Road trip** (the default): a white Cityray drives through nine landscapes, joined by tunnels, that change every 10 minutes. Traffic, people, animals, road signs and, now and then, an easter egg.
+  - **Driver's seat:** the same landscapes through the windscreen, with the real speed on the dash.
+  - **Cairo rooftop, Nile ferry, Desert camp, Red Sea, On the moon:** your car in five other places.
+  - **Map of Egypt:** the grand tour. Real kilometres carry you round 30 stops, 5,457 km in all.
+- **The car on screen follows yours:** speed, lights, indicators, wipers, windows and horn, where the head unit reports them. It gathers dust with real kilometres; rub it clean.
+- **Special days:** Ramadan, the Eids, Sham El-Nessim, 6 October, New Year and others dress up the road, and so can your own days.
+- **Things to touch:** nearly everything. Rare sights go into the Spotter's album. Tap the clock to watch a day go by in 40 seconds. Hold anywhere for settings, where "Show me" plays any weather, festival, sky event or easter egg, and "Play" is a small game for when the car is parked.
+- **Previews:** `docs/road-trip/`; to render your own, `cd tools/scene-preview && gradle run --args="out"`. The "Ambient app check" workflow also runs the real screens and menus on Android 11 and keeps the screenshots.
 - **Dim:** double-tap anywhere outside the music controls.
 - **Now playing:** shows title, artist and art from whichever app is playing, with previous / play-pause / next.
 - **Park aware:** on the Cityray, shifting out of Park sends the app to the background, so the car's normal screen comes back.

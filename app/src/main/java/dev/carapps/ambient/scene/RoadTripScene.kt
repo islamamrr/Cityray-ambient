@@ -1727,6 +1727,9 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
     /** For previews: how many seconds into a tunnel to be, or NaN. */
     var forceTunnel = Double.NaN
 
+    /** Shows [landscape] at once, without a tunnel: for something that is over in a minute. */
+    fun cutTo(landscape: Int) { shownLandscape = landscape; tunnelE = 99.0 }
+
     /** A new choice of landscape is reached through a tunnel, so the world never just jumps. */
     private fun updateTunnel() {
         val want = when {

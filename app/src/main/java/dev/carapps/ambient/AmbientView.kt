@@ -172,6 +172,7 @@ class AmbientView(context: Context) : View(context) {
 
     fun show(d: Demo) {
         demo = d; demoAt = System.currentTimeMillis(); demoStarted = false
+        if (d.landscape >= 0) (worlds[ROAD] as? RoadTripScene)?.cutTo(d.landscape)
         flashMessage(d.label, 3500)
     }
 
@@ -527,8 +528,8 @@ class AmbientView(context: Context) : View(context) {
         // The place's own UTC offset, not the head unit's time zone, which may be left on China.
         val real = if (sunOffsetH.isNaN()) TimeZone.getDefault().getOffset(now) / 3_600_000.0 else sunOffsetH
         val month = cal.get(Calendar.MONTH) + 1
-        // Another date may be on the other side of Egypt's clock change.
-        val offsetH = if (d == null || d.atMs == 0L) real else real + summer(month) - summer(Calendar.getInstance().get(Calendar.MONTH) + 1)
+        // Other dates are given in Egypt's own time: UTC+2, and +3 from May to October.
+        val offsetH = if (d == null || d.atMs == 0L) real else 2.0 + summer(month)
         // The sky's own moment, in true UTC: the wall clock on screen minus that offset.
         val wall = cal.timeInMillis + TimeZone.getDefault().getOffset(cal.timeInMillis)
         sc.skyMs = wall - (offsetH * 3_600_000).toLong()

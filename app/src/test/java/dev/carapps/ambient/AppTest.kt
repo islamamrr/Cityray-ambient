@@ -48,6 +48,14 @@ class AppTest {
         v.setNowPlaying(NowPlaying(title = "Nour El Ein", artist = "Amr Diab", art = art, isPlaying = true, appLabel = "Music"), true)
         v.outsideTempC = 17f; v.infoLine = "Asr 14:42  ·  Trip 23.4 km"; v.tourKm = 900.0; v.carDust = 0.9f
         for (th in AmbientView.FIRST_WORLD until AmbientView.THEME_COUNT) { v.themeIndex = th; ready(v); shot(v, AmbientView.THEME_NAMES[th].replace(' ', '-')); assertTrue(AmbientView.THEME_NAMES[th] + " draws", v.currentWorldReady()) }
+        // Every world by day and at dusk.
+        val noon = java.time.LocalDate.of(2026, 12, 27).atTime(10, 30).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        for (th in AmbientView.FIRST_WORLD until AmbientView.THEME_COUNT) {
+            v.themeIndex = th
+            v.show(AmbientView.Demo(" ", atMs = noon, weather = Weather.CLEAR)); shot(v, "day-$th")
+            v.show(AmbientView.Demo(" ", atMs = noon + 6 * 3_600_000L + 300_000L, weather = Weather.CLEAR)); shot(v, "dusk-$th")
+        }
+        v.show(AmbientView.Demo(" ", seconds = 0)); Thread.sleep(5)
         // Rub the car on the road trip.
         v.themeIndex = AmbientView.ROAD; ready(v)
         touch(v, *(0..12).map { (240f + it * 12) to 1205f + (it % 2) * 12 }.toTypedArray()); println("wiped $wiped, dust ${v.carDust}"); assertTrue("rubbing cleans the car", wiped > 0)

@@ -19,7 +19,7 @@ class FerryWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
     override val moves get() = false
     private val shore = (h * 0.535f).toInt()       // where the far bank meets the river
     private val boatX = (w * 0.50f).toInt()        // middle of the ferry
-    private val deck = (h * 0.672f).toInt()        // the deck's own line at rest
+    private val deck = (h * 0.648f).toInt()        // the deck's own line at rest
     private val bob get() = (sin(t * 0.9) * 1.6 + sin(t * 0.53 + 1) * 0.9 + rock() * sin(t * 5)).roundToInt()
     private fun rock(): Double { val f = latestFx(FX_WAVE) ?: return 0.0; return max(0.0, 2.5 - (t - f.start)) }
 
@@ -163,7 +163,7 @@ class FerryWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
             if (!far && rnd(c * 5 + k, 1330) < 0.25f) continue
             val dir = if (rnd(c * 3 + k, 1331) < 0.5f) 1 else -1
             val x = (if (dir > 0) -50 + p * (w + 100) else w + 50 - p * (w + 100)).roundToInt()
-            if (far) sail(x, shore - 1, 17, dir, c + k, 0.3f, false) else sail(x, shore + 18 + k * 13 + (rnd(c + k, 1332) * 6).toInt(), 58, dir, c * 2 + k, 0.05f, true)
+            if (far) sail(x, shore - 1, 17, dir, c + k, 0.3f, false) else sail(x, shore + 14 + k * 11 + (rnd(c + k, 1332) * 5).toInt(), 58, dir, c * 2 + k, 0.05f, true)
         }
     }
 
@@ -199,7 +199,7 @@ class FerryWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
     private fun drawFisherman() {
         // One rows, the other beats the water to drive the fish into the net.
         val e = t / 130.0; val c = floor(e).toInt(); if (rnd(c, 1340) < 0.35f) return
-        val p = e - c; val x = (w + 40 - p * (w + 80)).roundToInt(); val y = shore + 62; val b = (sin(t * 1.3) * 1.2).roundToInt()
+        val p = e - c; val x = (w + 40 - p * (w + 80)).roundToInt(); val y = shore + 48; val b = (sin(t * 1.3) * 1.2).roundToInt()
         val wood = shade(0x3E7A5A, 0.03f); val rim = shade(0xE8D8A0, 0.03f); val skin = shade(0x8A5E40, 0.03f)
         for (k in 0..5) rect(x - 24 + k * k / 2, y + b + k, x + 24 - k * k / 2, y + b + k, if (k == 0) rim else wood)
         rect(x + 9, y + b - 8, x + 14, y + b, shade(0xE8E4DA, 0.03f)); rect(x + 10, y + b - 12, x + 13, y + b - 9, skin); rect(x + 9, y + b - 13, x + 14, y + b - 12, shade(0xF4F0E4, 0.03f))
@@ -217,7 +217,7 @@ class FerryWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
         val v = along * 1.5; val cell = 150; val first = floor(v / cell).toInt() - 1
         for (c in first..first + w / cell + 2) {
             if (rnd(c, 1350) < 0.35f) continue
-            val x = (c * cell - v + rnd(c, 1351) * 80).roundToInt(); val y = shore + 84 + (rnd(c, 1352) * 22).toInt(); val n = 5 + (rnd(c, 1353) * 6).toInt()
+            val x = (c * cell - v + rnd(c, 1351) * 80).roundToInt(); val y = shore + 72 + (rnd(c, 1352) * 26).toInt(); val n = 5 + (rnd(c, 1353) * 6).toInt()
             for (k in 0 until n) { val px = x + k * 5; val b = (sin(t * 1.4 + k * 0.6) * 0.8).roundToInt(); disc(px, y + b, 3.2f, shade(0x3E8A48, 0f)); disc(px - 1, y + b - 1, 1.8f, shade(0x6AB858, 0f)); if (k % 3 == 1) { rect(px, y + b - 7, px + 1, y + b - 4, shade(0xB48AE8, 0f)); put(px, y + b - 8, shade(0xE0C8FF, 0f)) } }
         }
     }
@@ -225,7 +225,7 @@ class FerryWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
     /** A sandbank with egrets. They leave if you come too close. */
     private fun drawEgretIsland() {
         val v = along * 1.05; val cell = 520; val c = floor((v + 120) / cell).toInt()
-        val x = (c * cell - v + 250).roundToInt().let { if (it < -80) it + cell else it }; val y = shore + 38
+        val x = (c * cell - v + 250).roundToInt().let { if (it < -80) it + cell else it }; val y = shore + 28
         if (x > w + 70) return
         for (k in 0..6) rect(x - 44 + k * k, y + k - 3, x + 44 - k * k, y + k - 3, shade(if (k < 2) 0x7AA858 else 0xC8A878, 0.08f))
         for (k in 0..16) { val gx = x - 38 + k * 5; val sw = (sin(t * 1.2 + k) * 1.2).roundToInt(); line(gx, y - 3, gx + sw, y - 9 - (rnd(k, 1360) * 6).toInt(), shade(if (k % 2 == 0) 0x5A8E48 else 0x7AAA58, 0.08f)) }
