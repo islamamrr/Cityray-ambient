@@ -18,6 +18,7 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import dev.carapps.ambient.scene.PixelFont
+import dev.carapps.ambient.scene.PixelWorld
 import dev.carapps.ambient.scene.RoadTripScene
 import dev.carapps.ambient.scene.Weather
 import java.util.Calendar
@@ -444,7 +445,7 @@ class AmbientView(context: Context) : View(context) {
         if (art === artSource) return artCache
         artSource = art
         artCache = runCatching {
-            val n = RoadTripScene.ART_SIZE
+            val n = PixelWorld.ART_SIZE
             val small = Bitmap.createScaledBitmap(art, n, n, true)
             val px = IntArray(n * n)
             small.getPixels(px, 0, n, 0, 0, n, n)

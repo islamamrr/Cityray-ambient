@@ -1,10 +1,11 @@
+import dev.carapps.ambient.scene.PixelWorld
 import dev.carapps.ambient.scene.RoadTripScene
 import dev.carapps.ambient.scene.Weather
 import java.io.File
 import javax.imageio.ImageIO
 
 fun fakeCover(): IntArray {
-    val n = RoadTripScene.ART_SIZE
+    val n = PixelWorld.ART_SIZE
     return IntArray(n * n) { i ->
         val x = i % n; val y = i / n
         val d = Math.hypot(x - 7.5, y - 7.5)

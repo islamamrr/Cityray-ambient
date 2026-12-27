@@ -1,0 +1,114 @@
+import dev.carapps.ambient.scene.*
+import java.awt.Color
+import java.awt.Font
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import java.io.File
+import javax.imageio.ImageIO
+
+/** One close-up: a caption and a scene already rendered to the moment to show. */
+class Close(val name: String, val scene: PixelWorld)
+
+/** Renders [world] for a while, then returns it. Dates default to a plain December weekday. */
+fun run(
+    world: PixelWorld, hour: Double, month: Int = 12, day: Int = 14, year: Int = 2026,
+    weather: Weather = Weather.CLEAR, epoch: Long = 1_765_000_000_000L, frames: Int = 12, setup: (PixelWorld) -> Unit = {},
+): PixelWorld {
+    world.weather = weather
+    setup(world)
+    val doy = java.time.LocalDate.of(year, month, day).dayOfYear
+    for (i in 0 until frames) world.render(epoch + i * 66L, hour, doy, if (month in 5..10) 3.0 else 2.0, 2, year, month, day)
+    return world
+}
+
+fun road(biome: Int, setup: RoadTripScene.() -> Unit = {}) = RoadTripScene(360, 640).apply { landscapeOverride = biome; setup() }
+
+/** Close-ups of the busy band of each scene, two across, with captions. */
+fun strips(shots: List<Close>, file: File, y0: Int = 250, y1: Int = 425, scale: Int = 2, cols: Int = 2) {
+    val cw = 360 * scale; val ch = (y1 - y0) * scale + 26
+    val rows = (shots.size + cols - 1) / cols
+    val out = BufferedImage(cw * cols + 8 * (cols + 1), rows * (ch + 8) + 8, BufferedImage.TYPE_INT_RGB)
+    val g = out.createGraphics()
+    g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR)
+    g.font = Font("DejaVu Sans", Font.BOLD, 16)
+    shots.forEachIndexed { i, s ->
+        val low = BufferedImage(360, y1 - y0, BufferedImage.TYPE_INT_RGB)
+        low.setRGB(0, 0, 360, y1 - y0, s.scene.pixels, y0 * 360, 360)
+        val x = 8 + (i % cols) * (cw + 8); val y = 8 + (i / cols) * (ch + 8)
+        g.color = Color.WHITE; g.drawString(s.name, x + 4, y + 18)
+        g.drawImage(low, x, y + 26, cw, ch - 26, null)
+    }
+    g.dispose(); ImageIO.write(out, "png", file)
+}
+
+fun lands(out: File) {
+    val names = RoadTripScene.LANDSCAPE_NAMES
+    val base = 1_765_000_000_000L
+    val new = listOf(RoadTripScene.WHITE_DESERT, RoadTripScene.CANAL, RoadTripScene.DELTA, RoadTripScene.OLD_CAIRO)
+    strips(new.flatMap { b -> listOf(10.5 to 0, 21.0 to 1).map { (h, k) -> Close("${names[b]} $h", run(road(b), h, epoch = base + k * 3_000_000L + 26_000)) } } +
+        listOf(
+            Close("Delta April wheat", run(road(RoadTripScene.DELTA), 16.0, month = 4, epoch = base + 9_100_000L)),
+            Close("Canal sunset", run(road(RoadTripScene.CANAL), 16.6, epoch = base + 62_000L * 77)),
+        ), File(out, "lands.png"))
+    val c = RoadTripScene.CITY; val o = RoadTripScene.OLD_CAIRO; val d = RoadTripScene.DELTA
+    fun fest(f: Festival, b: Int, h: Double, k: Int = 0, m: Int = 12, s: PixelWorld.() -> Unit = {}) =
+        Close("${f.label}", run(road(b), h, month = m, epoch = base + k * 1_700_000L, setup = { it.forceFestival = f; it.s() }))
+    strips(listOf(
+        fest(Festival.RAMADAN, o, 19.5, 1), fest(Festival.RAMADAN, c, 14.0, 2), fest(Festival.EID_FITR, c, 11.0, 3), fest(Festival.EID_ADHA, d, 10.0, 4),
+        fest(Festival.MOULID, o, 18.5, 5), fest(Festival.SHAM, d, 12.0, 6, 4), fest(Festival.OCTOBER, RoadTripScene.CANAL, 11.0, 7, 10), fest(Festival.CHRISTMAS, c, 20.0, 8),
+        fest(Festival.MOTHERS_DAY, RoadTripScene.HILLS, 15.0, 9, 3), fest(Festival.PERSONAL, c, 17.0, 10) { personalSign = "HAPPY BIRTHDAY ISLAM" },
+    ), File(out, "festivals.png"))
+    strips((0..5).map { k -> Close("tunnel ${k * 1.6 + 0.6}", run(road(RoadTripScene.HILLS) { forceTunnel = k * 1.6 + 0.6 }, 15.0, frames = 3)) }, File(out, "tunnel.png"), cols = 3, scale = 1)
+}
+
+fun carKit(out: File) {
+    val base = 1_765_000_000_000L
+    val a = Cargo.entries.drop(1).mapIndexed { i, cg -> Close(cg.label, run(road(i % 5), if (i % 2 == 0) 11.0 else 20.5, epoch = base + i * 99_000L, setup = { it.cargo = cg; it.carPaint = i % 8; if (cg == Cargo.TENT) it.carSpeedKmh = 0f }, frames = 40)) }
+    val b = listOf(
+        Close("dog", run(road(2), 11.0, setup = { it.passenger = Passenger.DOG })), Close("cat", run(road(1), 11.0, setup = { it.passenger = Passenger.CAT })),
+        Close("duck + dust 0.5", run(road(0), 13.0, setup = { it.passenger = Passenger.DUCK; it.carDust = 0.5f })), Close("dust 1, taxi", run(road(0), 13.0, setup = { it.carPaint = 5; it.carDust = 1f })),
+        Close("dust 1", run(road(5), 13.0, setup = { it.carDust = 1f })), Close("rain", run(road(3), 13.0, weather = Weather.RAIN)),
+    )
+    strips(a + b, File(out, "carkit.png"), y0 = 330, y1 = 415, cols = 3, scale = 2)
+}
+
+fun looks(out: File) {
+    strips(Look.entries.mapIndexed { i, l -> Close(l.label, run(road(i), if (i % 3 == 0) 20.0 else 16.4, setup = { it.look = l })) }, File(out, "looks.png"), y0 = 60, y1 = 420, scale = 1, cols = 5)
+}
+
+/** A scene at a real local time in Egypt, so the moon, planets and eclipses are where they should be. */
+fun real(world: PixelWorld, y: Int, m: Int, d: Int, hour: Double, weather: Weather = Weather.CLEAR, frames: Int = 10, setup: (PixelWorld) -> Unit = {}): PixelWorld {
+    val off = if (m in 5..10) 3.0 else 2.0
+    val e = java.time.LocalDate.of(y, m, d).toEpochDay() * 86_400_000L + ((hour - off) * 3_600_000).toLong()
+    return run(world, hour, m, d, y, weather, e, frames, setup)
+}
+
+fun skies(out: File) {
+    val c = RoadTripScene.CITY; val d = RoadTripScene.WHITE_DESERT; val g = RoadTripScene.COAST
+    strips(listOf(
+        Close("Dec 27, 21:30", real(road(d), 2026, 12, 27, 21.5)),
+        Close("Dec 27, 02:00", real(road(d), 2026, 12, 27, 2.0)),
+        Close("Jul 10, 22:00", real(road(d), 2027, 7, 10, 22.0)),
+        Close("Apr 10, 21:00", real(road(d), 2027, 4, 10, 21.0)),
+        Close("day moon, Jan 14 16:00", real(road(g), 2027, 1, 14, 16.0)),
+        Close("rainbow", real(road(RoadTripScene.HILLS), 2027, 1, 20, 15.8) { it.forceRainbow = 0.26f }),
+        Close("eclipse 12:15 Cairo", real(road(c), 2027, 8, 2, 12.4) { it.latitude = 30.04 }),
+        Close("eclipse 13:02 Luxor", real(road(RoadTripScene.NILE), 2027, 8, 2, 13.03) { it.latitude = 25.7; it.longitude = 32.6 }),
+        Close("red moon Dec 31 2028", real(road(g), 2028, 12, 31, 18.9)),
+        Close("New Year 00:03", real(road(c), 2027, 1, 1, 0.05)),
+        Close("6 October jets", real(road(RoadTripScene.CANAL), 2026, 10, 6, 11.0 + 0.0) { }),
+        Close("iftar", real(road(RoadTripScene.OLD_CAIRO), 2027, 2, 20, 17.95) { it.maghribAge = 26.0; it.prayerAge = 26.0 }),
+        Close("Venus evening?", real(road(g), 2028, 3, 1, 19.0)),
+        Close("Ramadan crescent", real(road(d), 2027, 2, 8, 18.4)),
+        Close("Perseids", real(road(d), 2027, 8, 12, 23.4)),
+    ), File(out, "skies.png"), y0 = 20, y1 = 420, scale = 1, cols = 5)
+}
+
+fun checkPlanets() {
+    fun e(y: Int, m: Int, d: Int) = java.time.LocalDate.of(y, m, d).toEpochDay() * 86_400_000L
+    val p = Sky.planets.associateBy { it.name }
+    println("Venus 3 Jan 2027, expect 313: " + Sky.elongation(p["VENUS"]!!, e(2027, 1, 3)))
+    println("Jupiter 10 Feb 2027, expect 180: " + Sky.elongation(p["JUPITER"]!!, e(2027, 2, 10)))
+    println("Mars 19 Feb 2027, expect 180: " + Sky.elongation(p["MARS"]!!, e(2027, 2, 19)))
+    println("Saturn 18 Oct 2027, expect 180: " + Sky.elongation(p["SATURN"]!!, e(2027, 10, 18)))
+}
