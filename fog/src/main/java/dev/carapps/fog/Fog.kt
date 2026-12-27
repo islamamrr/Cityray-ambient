@@ -63,6 +63,9 @@ object Fog {
 
     var recording = false
         internal set
+    /** The Bluetooth link to the phone, while recording. */
+    var phone: PhoneLink? = null
+        internal set
 
     val gear: CarDecode.Gear get() = car?.gear ?: CarDecode.Gear.UNKNOWN
     val carSpeedKmh: Float? get() = car?.speedKmh
@@ -131,7 +134,15 @@ object Fog {
         changed()
     }
 
+    /** True while positions are arriving; false when the phone or GPS has gone quiet. */
+    val hasFreshFix: Boolean get() = lastFix != null && SystemClock.elapsedRealtime() - lastFixAt < 15_000
+
     fun onLocation(loc: Location) {
+        // The phone repeats its last position while it has no newer one.
+        if (loc.provider == lastFix?.provider && loc.time == lastFix?.time) return
+        // The phone's positions win over the head unit's own while they keep coming.
+        if (loc.provider != PhoneLink.PROVIDER && lastFix?.provider == PhoneLink.PROVIDER &&
+            SystemClock.elapsedRealtime() - lastFixAt < 30_000) return
         if (loc.hasAccuracy() && loc.accuracy > MAX_ACCURACY_M) return
         val prev = lastFix
         val now = SystemClock.elapsedRealtime()

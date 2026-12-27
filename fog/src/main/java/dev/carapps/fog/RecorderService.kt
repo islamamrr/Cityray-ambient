@@ -20,7 +20,9 @@ import android.util.Log
 /**
  * Records while the car drives, even with another app (say, navigation) on screen.
  * A foreground service with a quiet notification, as Android requires for location in the
- * background. It reads GPS and the car's gear and speed; it never changes anything in the car.
+ * background. Positions come from the phone over Bluetooth ([PhoneLink]), because the head unit
+ * has no working GPS; the device's own GPS is only a fallback for running the app elsewhere.
+ * It also reads the car's gear and speed, and never changes anything in the car.
  */
 class RecorderService : Service() {
 
@@ -43,6 +45,7 @@ class RecorderService : Service() {
         startForeground(NOTIFICATION_ID, notification())
         Fog.useCar()
         Fog.recording = true
+        Fog.phone = PhoneLink { Fog.onLocation(it) }.also { it.start() }
         startLocation()
     }
 
@@ -52,6 +55,8 @@ class RecorderService : Service() {
     }
 
     override fun onDestroy() {
+        Fog.phone?.stop()
+        Fog.phone = null
         lm?.removeUpdates(listener)
         listening = false
         Fog.recording = false
@@ -61,15 +66,14 @@ class RecorderService : Service() {
         super.onDestroy()
     }
 
+    /** The device's own location, if allowed. Recording works without it, from the phone. */
     private fun startLocation() {
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            Log.w(TAG, "No location permission; stopping")
-            stopSelf()
+            Log.i(TAG, "No location permission; using the phone only")
             return
         }
         val m = getSystemService(LocationManager::class.java) ?: return
         lm = m
-        // The head unit has a real GPS. Fall back to whatever else exists on other devices.
         val providers = m.allProviders
         val use = listOf(LocationManager.GPS_PROVIDER, "fused", LocationManager.NETWORK_PROVIDER)
             .filter { it in providers }

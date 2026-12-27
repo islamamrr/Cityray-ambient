@@ -91,15 +91,14 @@ The base map is CARTO's dark "Dark Matter" style of OpenStreetMap, loaded throug
 
 The revealed map is a grid of ~17 m cells in `files/fog.bin`, in the app's private storage. Backups are off, nothing is uploaded, and the repo ignores `*.fog` and `fog.bin` files. Reset erases it.
 
-### Permissions
+### Where the position comes from
 
-The first launch asks for location. To let recording restart by itself after the head unit boots, Android 11 also needs background location, which the head unit has no screen for:
+The head unit has no working GPS, so the position comes from the phone, the same way as in Ambient: the **Ambient GPS** phone app (`phonegps`) sends it over Bluetooth. Version 0.2 or later feeds Ambient and Fog of War at the same time.
 
-```
-adb shell pm grant dev.carapps.fog android.permission.ACCESS_BACKGROUND_LOCATION
-```
+1. Install **AmbientGPS-phone-apk** on the phone. Open it, set location to **Allow all the time** and pick the car.
+2. Open Fog of War on the head unit with recording on. The top card says **Recording from your phone** once positions arrive.
 
-Without it, recording starts the next time you open the app.
+After that it starts by itself when the car's Bluetooth connects. Recording also restarts when the head unit boots; no adb command is needed. The location permission it asks for is only a fallback for devices with their own GPS.
 
 ## Quiz Duel (`quiz`)
 

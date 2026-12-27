@@ -215,9 +215,14 @@ class MainActivity : Activity() {
         val bits = ArrayList<String>()
         bits += when {
             !Settings.recording(this) -> "Recording off"
-            !hasLocation() -> "Needs location permission"
-            Fog.lastFix == null -> "Waiting for GPS…"
-            else -> "Recording"
+            Fog.hasFreshFix -> if (Fog.lastFix?.provider == PhoneLink.PROVIDER) "Recording from your phone" else "Recording"
+            else -> when (Fog.phone?.state) {
+                PhoneLink.State.CONNECTED -> "Phone connected, waiting for its GPS…"
+                PhoneLink.State.BLUETOOTH_OFF -> "Bluetooth is off"
+                PhoneLink.State.NO_BLUETOOTH -> "This screen's Bluetooth can't be used by apps"
+                PhoneLink.State.FAILED -> "Bluetooth problem, trying again…"
+                else -> "Waiting for the Ambient GPS app on your phone…"
+            }
         }
         if (Fog.carConnected) {
             bits += "Gear " + Fog.gear.name.replace("UNKNOWN", "?")
@@ -287,9 +292,9 @@ class MainActivity : Activity() {
     private fun hasLocation() = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     private fun startRecording(ask: Boolean) {
-        if (hasLocation()) {
-            runCatching { RecorderService.start(this) }
-        } else if (ask) {
+        runCatching { RecorderService.start(this) }
+        // Only a fallback, for a device with its own GPS. Recording from the phone doesn't wait for it.
+        if (ask && !hasLocation()) {
             requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOCATION)
         }
     }
