@@ -5,18 +5,19 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Starts recording when the head unit boots, if recording was on. Positions come from the phone
+ * Starts recording when the head unit boots, and again after the app updates itself, if recording was on. Positions come from the phone
  * over Bluetooth, so this needs no location permission.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != ACTION_QUICKBOOT) return
-        if (!Settings.recording(context)) return
-        runCatching { RecorderService.start(context) }
+        if (intent.action !in STARTS) return
+        Fog.resumeRecording(context)
     }
 
     companion object {
-        private const val ACTION_QUICKBOOT = "android.intent.action.QUICKBOOT_POWERON"
+        private val STARTS = setOf(
+            Intent.ACTION_BOOT_COMPLETED, "android.intent.action.QUICKBOOT_POWERON", Intent.ACTION_MY_PACKAGE_REPLACED,
+        )
     }
 }
 

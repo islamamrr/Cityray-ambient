@@ -89,6 +89,10 @@ class AppTest {
         val top = MainActivity::class.java.getDeclaredMethod("showSettings").apply { isAccessible = true }
         top.invoke(a); val n = rows().size; println("top: ${rows()}")
         for (i in 0 until n) { top.invoke(a); Shadows.shadowOf(dlg()).clickOnItem(i); ShadowLooper.idleMainLooper(); println("  $i -> ${runCatching { Shadows.shadowOf(dlg()).title }.getOrNull()} ${runCatching { rows().size }.getOrNull()}") }
+        // The fog has its own screen.
+        val shadow = Shadows.shadowOf(a); while (shadow.nextStartedActivity != null) Unit
+        top.invoke(a); Shadows.shadowOf(dlg()).clickOnItem(rows().indexOf("Fog of War"))
+        assertTrue("Fog of War didn't open", shadow.nextStartedActivity?.component?.className == "dev.carapps.fog.MainActivity")
         for (m in listOf(f::showWorlds, f::showCar, f::showTour, f::showAlbum, f::showDays, f::showMe)) { m(); val k = rows().size; for (i in 0 until k) { m(); Shadows.shadowOf(dlg()).clickOnItem(i); ShadowLooper.idleMainLooper() } }
         f.showMe(); for (g in 1..5) { f.showMe(); Shadows.shadowOf(dlg()).clickOnItem(g); val k = rows().size; for (i in 0 until k) { f.showMe(); Shadows.shadowOf(dlg()).clickOnItem(g); Shadows.shadowOf(dlg()).clickOnItem(i) } }
         // The world that suits the hour. The menus above left the road of news open, and that one stays put.

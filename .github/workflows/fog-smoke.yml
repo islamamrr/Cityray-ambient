@@ -1,11 +1,15 @@
 name: Fog of War smoke test
 
-# Drives Fog of War on an Android 11 emulator, keeps pictures, and fails if it crashes or has no map.
+# Drives Fog of War on an Android 11 emulator, on its own and inside Sekka, and keeps pictures.
+# Fails if it crashes, has no map, or if Sekka doesn't bring the cleared roads over.
 on:
   push:
     paths:
       - "fog/**"
       - "fogapp/**"
+      - "app/build.gradle.kts"
+      - "app/src/main/AndroidManifest.xml"
+      - "app/src/main/java/dev/carapps/ambient/MainActivity.kt"
       - ".github/scripts/fog-smoke.sh"
       - "carlib/**"
       - ".github/workflows/fog-smoke.yml"
@@ -27,8 +31,8 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
-      - name: Build Fog of War
-        run: gradle :fogapp:assembleDebug --no-daemon
+      - name: Build Fog of War and Sekka
+        run: gradle :fogapp:assembleDebug :app:assembleDebug --no-daemon
 
       - name: Enable KVM
         run: |

@@ -35,6 +35,22 @@ for i in $(seq 0 9); do
 done
 sleep 45
 shot offline
+# Now Sekka is installed next to it, as in the car. It should bring the roads over and record by itself.
+adb shell svc wifi enable; adb shell svc data enable; sleep 5
+adb install -r -g app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -W -n dev.carapps.ambient/.MainActivity
+sleep 12
+shot sekka
+adb shell dumpsys activity services dev.carapps.ambient > smoke/services.txt
+# The map isn't open to other apps, so only root can start it from here.
+adb root; sleep 3; adb wait-for-device
+adb shell am start -W -n dev.carapps.ambient/dev.carapps.fog.MainActivity
+for i in $(seq 0 14); do
+  adb emu geo fix 31.23546 "$(awk "BEGIN{print 30.0401+$i*0.00011}")" 20 8 24 >/dev/null; sleep 1
+done
+for i in 1 2 3; do adb emu geo fix 31.23546 30.04175 20 8 0 >/dev/null; sleep 2; done
+sleep 8
+shot sekkafog
 adb logcat -d > smoke/logcat.txt
 # In the job log too, so a failure can be read without downloading anything.
 echo "== map log"; grep -iE "OsmDroid|FogRecorder|FogMap| Fog " smoke/logcat.txt | sort -u -k6 | tail -30
@@ -42,7 +58,7 @@ pip install -q pillow 2>/dev/null || pip install -q --break-system-packages pill
 python3 - <<'PY'
 import base64, io, os
 from PIL import Image
-for f in ("driving", "parked", "mapcheck", "offline"):
+for f in ("driving", "parked", "mapcheck", "offline", "sekka", "sekkafog"):
     if os.path.exists(f"smoke/{f}.png"):
         im = Image.open(f"smoke/{f}.png").convert("RGB")
         im.thumbnail((640, 1400))
@@ -51,6 +67,9 @@ for f in ("driving", "parked", "mapcheck", "offline"):
         print("PICTURE", f, base64.b64encode(b.getvalue()).decode())
 PY
 grep -n -A40 "FATAL EXCEPTION" smoke/logcat.txt && { echo "::error::Fog of War crashed"; exit 1; }
+adb shell pidof dev.carapps.ambient || { echo "::error::Sekka is not running"; exit 1; }
+grep -q "RecorderService" smoke/services.txt || { echo "::error::Sekka isn't recording"; exit 1; }
+grep -qE "Roads brought over from the separate app: [1-9]" smoke/logcat.txt || { echo "::error::The roads did not come over to Sekka"; exit 1; }
 adb shell pidof dev.carapps.fog || { echo "::error::Fog of War is not running"; exit 1; }
 grep -q "FogMap.*The map server works" smoke/logcat.txt || { echo "::error::Map check did not pass"; exit 1; }
 grep -q "FogMap.*The screen has no internet" smoke/logcat.txt || { echo "::error::Map check did not notice the missing internet"; exit 1; }

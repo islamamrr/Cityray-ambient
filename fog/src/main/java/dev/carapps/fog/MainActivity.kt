@@ -125,7 +125,12 @@ class MainActivity : Activity() {
             background = rounded(Color.argb(215, 12, 15, 24), 22f)
             setPadding(px(26), px(18), px(26), px(20))
         }
-        card.addView(text("FOG OF WAR", 15f, CarOverlay.AMBER, bold = true).apply { letterSpacing = 0.25f })
+        val title = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        title.addView(text("FOG OF WAR", 15f, CarOverlay.AMBER, bold = true).apply { letterSpacing = 0.25f },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        // Inside Sekka this is a side room, so it needs a way out, also while driving.
+        if (!Handover.isSeparateApp(this)) title.addView(button("Back") { finish() }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        card.addView(title)
         area = text("", 40f, Color.WHITE, bold = true)
         detail = text("", 20f, Color.rgb(190, 198, 214))
         status = text("", 16f, Color.rgb(130, 140, 160))
@@ -265,7 +270,8 @@ class MainActivity : Activity() {
                 d.setMessage(
                     r.details + "\n\nMap pieces on screen: ${t.total}, loaded ${t.upToDate + t.expired}, " +
                         "stretched ${t.scaled}, missing ${t.notFound}\n\nApp: $packageName " +
-                        packageManager.getPackageInfo(packageName, 0).versionName
+                        packageManager.getPackageInfo(packageName, 0).versionName +
+                        (if (Settings.handedOver(this)) "\nRoads from the old Fog of War app: brought over" else "")
                 )
             }
             // The card's own check may be running; wait for it to finish.
@@ -278,7 +284,7 @@ class MainActivity : Activity() {
         return when {
             !Settings.recording(this) -> "Recording off"
             Fog.hasFreshFix -> if (Fog.lastFix?.provider == PhoneLink.PROVIDER) "Recording from your phone" else "Recording"
-            else -> when (Fog.phone?.state) {
+            else -> when (PhoneGps.state) {
                 PhoneLink.State.CONNECTED -> "Phone connected, waiting for its GPS…"
                 PhoneLink.State.BLUETOOTH_OFF -> "Bluetooth is off"
                 PhoneLink.State.NO_BLUETOOTH -> "This screen's Bluetooth can't be used by apps"

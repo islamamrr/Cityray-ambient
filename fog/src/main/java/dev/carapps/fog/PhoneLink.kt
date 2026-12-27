@@ -11,14 +11,13 @@ import java.util.UUID
 import kotlin.concurrent.thread
 
 /**
- * Takes positions from the "Ambient GPS" app on the phone, over Bluetooth, the same way the
- * Ambient app does. The head unit has no working GPS: its receiver never sees a satellite.
+ * Takes positions from the "Ambient GPS" app on the phone, over Bluetooth. The head unit has no
+ * working GPS: its receiver never sees a satellite.
  *
  * The phone connects to this listener (RFCOMM) and sends one [PhoneFix] line per position.
- * Fog of War has its own service id, so it and Ambient can both be connected at once.
- * Use one PhoneLink per recording: after [stop] it can't be started again.
+ * After [stop] it can't be started again. Use it through [PhoneGps], which shares one per app.
  */
-class PhoneLink(private val onFix: (Location) -> Unit) {
+internal class PhoneLink(private val service: UUID, private val onFix: (Location) -> Unit) {
 
     enum class State { WAITING, CONNECTED, BLUETOOTH_OFF, NO_BLUETOOTH, FAILED }
 
@@ -28,6 +27,11 @@ class PhoneLink(private val onFix: (Location) -> Unit) {
     @Volatile private var client: BluetoothSocket? = null
     @Volatile var state = State.WAITING
         private set
+    @Volatile private var phoneName = ""
+    @Volatile private var problem = ""
+    @Volatile private var lines = 0
+    @Volatile private var lastLine = ""
+    @Volatile private var lastAt = 0L
 
     fun start() {
         thread(name = "phone-link", isDaemon = true) { loop() }
@@ -45,7 +49,7 @@ class PhoneLink(private val onFix: (Location) -> Unit) {
             if (bt == null) { state = State.NO_BLUETOOTH; return }
             if (!bt.isEnabled) { state = State.BLUETOOTH_OFF; pause(); continue }
             try {
-                bt.listenUsingInsecureRfcommWithServiceRecord("Fog of War GPS", UUID_FOG).use { s ->
+                bt.listenUsingInsecureRfcommWithServiceRecord("Ambient GPS", service).use { s ->
                     server = s
                     while (running) {
                         state = State.WAITING
@@ -54,18 +58,27 @@ class PhoneLink(private val onFix: (Location) -> Unit) {
                 }
             } catch (e: Exception) {
                 // Bluetooth was switched off, or the listener was closed by stop().
-                if (running) { state = State.FAILED; pause() }
+                if (running) {
+                    problem = (e.message ?: e.javaClass.simpleName).take(80)
+                    state = State.FAILED
+                    pause()
+                }
             }
         }
     }
 
     private fun read(socket: BluetoothSocket) {
         client = socket
+        phoneName = runCatching { socket.remoteDevice.name }.getOrNull() ?: "phone"
         state = State.CONNECTED
         try {
-            val lines = socket.inputStream.bufferedReader()
+            val input = socket.inputStream.bufferedReader()
             while (running) {
-                val fix = PhoneFix.parse(lines.readLine() ?: break) ?: continue
+                val line = input.readLine() ?: break
+                val fix = PhoneFix.parse(line) ?: continue
+                lines++
+                lastLine = line.trim()
+                lastAt = SystemClock.elapsedRealtime()
                 val loc = toLocation(fix)
                 main.post { if (running) onFix(loc) }
             }
@@ -74,6 +87,25 @@ class PhoneLink(private val onFix: (Location) -> Unit) {
         } finally {
             client = null
         }
+    }
+
+    /** For the "Places" screen. */
+    fun diagnostics(): String {
+        val bt = BluetoothAdapter.getDefaultAdapter()
+        val paired = runCatching { bt?.bondedDevices?.joinToString { it.name ?: it.address } }.getOrNull()
+        val status = when (state) {
+            State.WAITING -> "waiting for the phone" + (if (phoneName.isEmpty()) "" else " (last: $phoneName)")
+            State.CONNECTED -> "connected to $phoneName"
+            State.BLUETOOTH_OFF -> "Bluetooth is off"
+            State.NO_BLUETOOTH -> "this head unit has no Android Bluetooth"
+            State.FAILED -> "listening failed: $problem"
+        }
+        return listOf(
+            "Phone link: $status",
+            "Bluetooth: " + when { bt == null -> "none"; bt.isEnabled -> "on"; else -> "off" } + (paired?.let { ", paired: $it" } ?: ""),
+            "Positions from the phone: $lines" +
+                (if (lastAt > 0) ", last ${(SystemClock.elapsedRealtime() - lastAt) / 1000} s ago ($lastLine)" else ""),
+        ).joinToString("\n")
     }
 
     private fun toLocation(f: PhoneFix) = Location(PROVIDER).apply {
@@ -90,8 +122,5 @@ class PhoneLink(private val onFix: (Location) -> Unit) {
 
     companion object {
         const val PROVIDER = "phone"
-
-        /** Must match the Fog of War id in the phone app's Link.kt. */
-        val UUID_FOG: UUID = UUID.fromString("b7d0a3e6-41c9-4f27-8d5a-93e1c6f2084d")
     }
 }

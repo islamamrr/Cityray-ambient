@@ -20,7 +20,7 @@ import android.util.Log
 /**
  * Records while the car drives, even with another app (say, navigation) on screen.
  * A foreground service with a quiet notification, as Android requires for location in the
- * background. Positions come from the phone over Bluetooth ([PhoneLink]), because the head unit
+ * background. Positions come from the phone over Bluetooth ([PhoneGps]), because the head unit
  * has no working GPS; the device's own GPS is only a fallback for running the app elsewhere.
  * It also reads the car's gear and speed, and never changes anything in the car.
  */
@@ -28,6 +28,8 @@ class RecorderService : Service() {
 
     private var lm: LocationManager? = null
     private var listening = false
+
+    private val onPhone: (Location) -> Unit = { Fog.onLocation(it) }
 
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) = Fog.onLocation(location)
@@ -45,7 +47,7 @@ class RecorderService : Service() {
         startForeground(NOTIFICATION_ID, notification())
         Fog.useCar()
         Fog.recording = true
-        Fog.phone = PhoneLink { Fog.onLocation(it) }.also { it.start() }
+        PhoneGps.start(this, onPhone)
         startLocation()
     }
 
@@ -55,8 +57,7 @@ class RecorderService : Service() {
     }
 
     override fun onDestroy() {
-        Fog.phone?.stop()
-        Fog.phone = null
+        PhoneGps.stop(onPhone)
         lm?.removeUpdates(listener)
         listening = false
         Fog.recording = false

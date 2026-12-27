@@ -63,9 +63,6 @@ object Fog {
 
     var recording = false
         internal set
-    /** The Bluetooth link to the phone, while recording. */
-    var phone: PhoneLink? = null
-        internal set
 
     val gear: CarDecode.Gear get() = car?.gear ?: CarDecode.Gear.UNKNOWN
     val carSpeedKmh: Float? get() = car?.speedKmh
@@ -101,10 +98,16 @@ object Fog {
         Handover.take(context)?.let {
             store.merge(it)
             dirty = true
+            Log.i(TAG, "Roads brought over from the separate app: ${it.cellCount} cells")
             if (save()) Settings.setHandedOver(context)
         }
         car = CarWatch(context.applicationContext) { onCarChange() }
         main.postDelayed(autosave, SAVE_EVERY_MS)
+    }
+
+    /** Starts recording if it is switched on, which it is until someone turns it off. */
+    fun resumeRecording(context: Context) {
+        if (Settings.recording(context) && !recording) runCatching { RecorderService.start(context) }
     }
 
     fun listen(l: () -> Unit) { listeners += l }
