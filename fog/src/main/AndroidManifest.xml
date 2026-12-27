@@ -17,7 +17,7 @@
 
     <!-- The separate Fog of War app, to bring its cleared roads over (see Handover). -->
     <queries>
-        <provider android:authorities="dev.carapps.fog.handover" />
+        <package android:name="dev.carapps.fog" />
     </queries>
 
     <!-- An app using this must set allowBackup="false": the drive history is personal. -->
