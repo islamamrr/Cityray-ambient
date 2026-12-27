@@ -22,6 +22,10 @@ object Spotter {
         Page("On the roof", listOf(
             s("pigeons", "The pigeons fly", "Before sunset, or tap the loft"), s("roofcat", "The roof cat", "Tap it"), s("tea", "Tea is served", "Tap the glass"), s("adhan", "Call to prayer", "From the roof, five times a day"),
         )),
+        Page("On the Nile", listOf(
+            s("captain", "The captain", "Tap the wheelhouse"), s("goat", "The ferry's goat", "Tap it"), s("felucca", "A greeting", "Tap a felucca"), s("egrets", "Egrets", "Tap their island"),
+            s("kingfisher", "Kingfisher", "Watch it dive, by day"), s("fisherman", "Fishermen", "They beat the water"), s("philae", "Temple by lamplight", "On the bank, at night"),
+        )),
         Page("At the camp", listOf(
             s("campfire", "A roaring fire", "Tap the fire"), s("friends", "Good company", "Tap your friends"), s("oud", "The oud", "Play some music"), s("scarab", "Scarab", "By day, in the sand"),
         )),

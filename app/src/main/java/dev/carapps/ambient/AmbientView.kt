@@ -20,6 +20,7 @@ import android.view.View
 import dev.carapps.ambient.scene.CampWorld
 import dev.carapps.ambient.scene.Cargo
 import dev.carapps.ambient.scene.Festival
+import dev.carapps.ambient.scene.FerryWorld
 import dev.carapps.ambient.scene.HopGame
 import dev.carapps.ambient.scene.Look
 import dev.carapps.ambient.scene.MapWorld
@@ -209,6 +210,7 @@ class AmbientView(context: Context) : View(context) {
                     ROAD -> RoadTripScene(sw, sh)
                     ROOF -> RoofWorld(sw, sh)
                     CAMP -> CampWorld(sw, sh)
+                    FERRY -> FerryWorld(sw, sh)
                     REEF -> ReefWorld(sw, sh)
                     MOON -> MoonWorld(sw, sh)
                     SEAT -> SeatWorld(sw, sh)
@@ -950,11 +952,12 @@ class AmbientView(context: Context) : View(context) {
         const val ROAD = 3
         const val SEAT = 4
         const val ROOF = 5
-        const val CAMP = 6
-        const val REEF = 7
-        const val MOON = 8
-        const val MAP = 9
-        const val THEME_COUNT = 10
-        val THEME_NAMES = arrayOf("Minimal", "Gauge", "Aurora", "Road trip", "Driver's seat", "Cairo rooftop", "Desert camp", "Red Sea", "On the moon", "Map of Egypt")
+        const val FERRY = 6
+        const val CAMP = 7
+        const val REEF = 8
+        const val MOON = 9
+        const val MAP = 10
+        const val THEME_COUNT = 11
+        val THEME_NAMES = arrayOf("Minimal", "Gauge", "Aurora", "Road trip", "Driver's seat", "Cairo rooftop", "Nile ferry", "Desert camp", "Red Sea", "On the moon", "Map of Egypt")
     }
 }

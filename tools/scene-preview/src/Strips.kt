@@ -165,7 +165,7 @@ fun maps(out: File) {
 /** Milliseconds per frame for every world, after warming up, and how long each takes to build. */
 fun speed() {
     val makers = listOf<Pair<String, () -> PixelWorld>>("road city" to { road(RoadTripScene.CITY) }, "road old cairo" to { road(RoadTripScene.OLD_CAIRO) }, "road canal" to { road(RoadTripScene.CANAL) }, "road delta" to { road(RoadTripScene.DELTA) },
-        "roof" to { RoofWorld(360, 640) }, "camp" to { CampWorld(360, 640) }, "reef" to { ReefWorld(360, 640) }, "moon" to { MoonWorld(360, 640) }, "map" to { MapWorld(360, 640) })
+        "roof" to { RoofWorld(360, 640) }, "camp" to { CampWorld(360, 640) }, "reef" to { ReefWorld(360, 640) }, "moon" to { MoonWorld(360, 640) }, "map" to { MapWorld(360, 640) }, "seat" to { SeatWorld(360, 640) }, "ferry" to { FerryWorld(360, 640) })
     for ((n, mk) in makers) {
         val a = System.nanoTime(); val s = mk(); val b = System.nanoTime()
         val r = ArrayList<String>()
@@ -193,4 +193,11 @@ fun seats(out: File) {
         Close("city night rain", run(r(3), 21.0, epoch = b + 133_000, weather = Weather.RAIN, frames = 40) { it.carSpeedKmh = 46f; it.musicPlaying = true }), Close("nile", run(r(1), 14.0, epoch = b + 200_000, frames = 30) { it.passenger = Passenger.CAT }),
         Close("hills", run(r(4), 9.0, epoch = b + 260_000, frames = 130) { it.passenger = Passenger.DOG }), Close("old cairo", run(r(8), 20.0, epoch = b + 331_000, frames = 30)),
     ), File(out, "seat.png"), y0 = 250, y1 = 460, scale = 2, cols = 3)
+}
+
+fun ferries(out: File) {
+    val b = 1_765_000_000_000L
+    fun r(hour: Double, at: Long, music: Boolean = false, weather: Weather = Weather.CLEAR, then: (PixelWorld) -> Unit = {}) = run(FerryWorld(360, 640), hour, epoch = b + at, weather = weather, frames = 20) { it.musicPlaying = music; then(it) }
+    strips(listOf(Close("day", r(10.5, 0)), Close("sunset", r(16.8, 300_000)), Close("night", r(21.0, 700_000, true)), Close("rain", r(14.0, 900_000, weather = Weather.RAIN)), Close("temple night", r(20.0, 1_250_000))), File(out, "ferry.png"), y0 = 0, y1 = 640, scale = 1, cols = 5)
+    strips(listOf(Close("day", r(10.5, 0)), Close("sunset", r(16.8, 300_000)), Close("night", r(21.0, 700_000, true)), Close("temple night", r(20.0, 1_250_000))), File(out, "ferry2.png"), y0 = 270, y1 = 520, scale = 2, cols = 2)
 }
