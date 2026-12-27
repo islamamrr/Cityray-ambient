@@ -86,6 +86,18 @@ class AmbientView(context: Context) : View(context) {
             invalidate()
         }
 
+    /** Themes that swiping passes over. The one on show always counts as shown. */
+    var hiddenThemes: Set<Int> = emptySet()
+
+    private fun nextTheme(step: Int): Int {
+        var i = themeIndex
+        repeat(THEME_COUNT) {
+            i = Math.floorMod(i + step, THEME_COUNT)
+            if (i !in hiddenThemes) return i
+        }
+        return themeIndex
+    }
+
     var dimmed = false
         set(v) {
             field = v
@@ -814,10 +826,11 @@ class AmbientView(context: Context) : View(context) {
     private fun drawOverlays(c: Canvas, w: Float, h: Float, u: Float, now: Long, p: Palette) {
         if (now < dotsUntil) {
             val y = h - u * 0.06f
-            for (i in 0 until THEME_COUNT) {
+            val shown = (0 until THEME_COUNT).filter { it == themeIndex || it !in hiddenThemes }
+            for ((n, i) in shown.withIndex()) {
                 fill.color = p.text
                 fill.alpha = if (i == themeIndex) 230 else 70
-                c.drawCircle(w / 2 + (i - (THEME_COUNT - 1) / 2f) * u * 0.04f, y, u * 0.009f, fill)
+                c.drawCircle(w / 2 + (n - (shown.size - 1) / 2f) * u * 0.04f, y, u * 0.009f, fill)
             }
             fill.alpha = 255
             smallPaint.textAlign = Paint.Align.CENTER
@@ -873,7 +886,7 @@ class AmbientView(context: Context) : View(context) {
 
     private fun themeSwipe(dx: Float, dy: Float): Boolean {
         if (abs(dx) > abs(dy) && abs(dx) > width * 0.12f) {
-            themeIndex += if (dx < 0) 1 else -1
+            themeIndex = nextTheme(if (dx < 0) 1 else -1)
             listener?.onThemeChanged(themeIndex)
             dotsUntil = System.currentTimeMillis() + 2000L
             invalidate()

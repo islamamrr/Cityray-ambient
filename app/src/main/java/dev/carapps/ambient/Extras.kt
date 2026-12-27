@@ -55,21 +55,45 @@ class Extras(private val activity: Activity, private val prefs: SharedPreference
         ambient.cargo = if (cargo < 0) autoCargo(day, festival) else Cargo.entries.getOrElse(cargo) { Cargo.NONE }
         ambient.carDust = if (prefs.getBoolean("dust_on", true)) prefs.getFloat("dust", 0f) else 0f
         ambient.tourKm = tourKm
+        ambient.hiddenThemes = hidden()
         ambient.roadFollowsTour = prefs.getBoolean("tour_road", false)
         changeWorldIfDue(day)
     }
 
-    /** With "a new world every day" (or hour) on, moves to the next one when its time comes. */
+    /** The themes left out of swiping, kept by name so that new ones can be added later. */
+    private fun hidden(): Set<Int> {
+        val names = prefs.getStringSet("hidden_themes", null) ?: return emptySet()
+        return AmbientView.THEME_NAMES.indices.filter { AmbientView.THEME_NAMES[it] in names }.toSet()
+    }
+
+    /** The worlds that feel right at this hour, best first. */
+    private fun worldsFor(hour: Int): List<Int> = when {
+        ambient.weather.rain > 0.3f -> listOf(AmbientView.SEAT, AmbientView.CORNICHE, AmbientView.ROAD)
+        hour in 5..8 -> listOf(AmbientView.BALLOON, AmbientView.ROAD)
+        hour in 9..11 -> listOf(AmbientView.FERRY, AmbientView.ROAD)
+        hour in 12..14 -> listOf(AmbientView.REEF, AmbientView.ROAD)
+        hour in 15..16 -> listOf(AmbientView.CORNICHE, AmbientView.FERRY)
+        hour in 17..19 -> listOf(AmbientView.ROOF, AmbientView.ROAD)
+        hour in 20..23 -> listOf(AmbientView.CAMP, AmbientView.SEAT)
+        else -> listOf(AmbientView.MOON, AmbientView.CAMP)
+    }
+
+    /** Moves to another world when its time comes, if that is switched on. */
     private fun changeWorldIfDue(day: LocalDate) {
         val mode = prefs.getInt("world_auto", 0)
         if (mode == 0 || ambient.playing || ambient.themeIndex < AmbientView.FIRST_WORLD) return
         val slot = if (mode == 1) day.toEpochDay() else System.currentTimeMillis() / 3_600_000L
+        val hidden = hidden()
         if (prefs.getLong("world_slot", -1L) == slot) return
         val first = prefs.getLong("world_slot", -1L) == -1L
         prefs.edit().putLong("world_slot", slot).apply()
+        if (mode == 3) {
+            worldsFor(LocalDateTime.now().hour).firstOrNull { it !in hidden }?.let { setWorld(it) }
+            return
+        }
         if (first) return
-        val n = AmbientView.THEME_COUNT - AmbientView.FIRST_WORLD
-        setWorld(AmbientView.FIRST_WORLD + (ambient.themeIndex - AmbientView.FIRST_WORLD + 1) % n)
+        val worlds = (AmbientView.FIRST_WORLD until AmbientView.THEME_COUNT).filter { it !in hidden || it == ambient.themeIndex }
+        setWorld(worlds[(worlds.indexOf(ambient.themeIndex) + 1) % worlds.size])
     }
 
     private fun setWorld(theme: Int) {
@@ -206,23 +230,37 @@ class Extras(private val activity: Activity, private val prefs: SharedPreference
     // ---------- Worlds and looks ----------
 
     fun showWorlds() {
-        val auto = arrayOf("Only when I swipe", "A new one every day", "A new one every hour")
-        val mode = prefs.getInt("world_auto", 0).coerceIn(0, 2)
+        val auto = arrayOf("Only when I swipe", "A new one every day", "A new one every hour", "One that suits the hour")
+        val mode = prefs.getInt("world_auto", 0).coerceIn(0, 3)
         val names = AmbientView.THEME_NAMES.mapIndexed { i, n -> if (i == ambient.themeIndex) "$n  ✓" else n }
         val land = prefs.getInt("landscape", -1)
         val rows = names + ("Change world: " + auto[mode]) +
             ("Road trip landscape: " + if (land < 0) "Changing every 10 minutes" else RoadTripScene.LANDSCAPE_NAMES[land]) +
-            ("Colours: " + ambient.look.label)
+            ("Colours: " + ambient.look.label) +
+            ("Worlds I swipe through: " + if (hidden().isEmpty()) "All" else "${AmbientView.THEME_COUNT - hidden().size} of ${AmbientView.THEME_COUNT}")
         list("Worlds and looks", rows) { which ->
             when (which - names.size) {
-                0 -> { prefs.edit().putInt("world_auto", (mode + 1) % 3).putLong("world_slot", -1L).apply(); apply(); showWorlds() }
+                0 -> { prefs.edit().putInt("world_auto", (mode + 1) % 4).putLong("world_slot", -1L).apply(); apply(); showWorlds() }
                 1 -> choose("Road trip landscape", listOf("Changing every 10 minutes") + RoadTripScene.LANDSCAPE_NAMES, land + 1) {
                     prefs.edit().putInt("landscape", it - 1).apply(); ambient.landscape = it - 1
                 }
                 2 -> choose("Colours", Look.entries.map { it.label }, ambient.look.ordinal) { prefs.edit().putInt("look", it).apply(); apply() }
+                3 -> chooseShown()
                 else -> setWorld(which)
             }
         }
+    }
+
+    private fun chooseShown() {
+        val names = AmbientView.THEME_NAMES
+        val on = BooleanArray(names.size) { it !in hidden() }
+        dialog().setTitle("Worlds I swipe through").setMultiChoiceItems(names, on) { _, i, v -> on[i] = v }
+            .setPositiveButton("Save") { _, _ ->
+                // With nothing ticked there would be nothing to swipe to, so that means all of them.
+                val off = if (on.none { it }) emptySet() else names.filterIndexed { i, _ -> !on[i] }.toSet()
+                prefs.edit().putStringSet("hidden_themes", off).apply()
+                apply()
+            }.setNegativeButton("Cancel", null).show()
     }
 
     // ---------- The car ----------

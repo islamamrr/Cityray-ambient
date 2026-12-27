@@ -58,6 +58,11 @@ class MainActivity : Activity() {
 
         ambient = AmbientView(this)
         // Road trip is the default look; a theme picked by swiping is remembered.
+        // Two worlds were slotted in before the desert camp in 1.0: keep the one that was on show.
+        if (prefs.getInt("theme_order", 0) < 1) {
+            val old = prefs.getInt("theme", 3)
+            prefs.edit().putInt("theme_order", 1).putInt("theme", if (old >= AmbientView.BALLOON) old + 2 else old).apply()
+        }
         ambient.themeIndex = prefs.getInt("theme", 3)
         ambient.dimmed = prefs.getBoolean("dim", false)
         ambient.landscape = prefs.getInt("landscape", -1)

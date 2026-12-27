@@ -62,6 +62,10 @@ class AppTest {
         v.carDust = 0.9f
         v.themeIndex = AmbientView.ROAD; ready(v)
         touch(v, *(0..12).map { (240f + it * 12) to 1205f + (it % 2) * 12 }.toTypedArray()); println("wiped $wiped, dust ${v.carDust}"); assertTrue("rubbing cleans the car", wiped > 0)
+        // Swiping passes over the worlds that are switched off.
+        v.hiddenThemes = setOf(AmbientView.SEAT, AmbientView.ROOF); touch(v, 900f to 1500f, 700f to 1500f, 300f to 1500f)
+        assertTrue("swiped to ${v.themeIndex}", v.themeIndex == AmbientView.FERRY); shot(v, "dots")
+        v.hiddenThemes = emptySet(); v.themeIndex = AmbientView.ROAD
         // Tap the clock: the day plays.
         touch(v, 540f to 450f, 540f to 450f); Thread.sleep(6000); shot(v, "daylapse")
         touch(v, 540f to 450f, 540f to 450f)
@@ -87,6 +91,11 @@ class AppTest {
         for (i in 0 until n) { top.invoke(a); Shadows.shadowOf(dlg()).clickOnItem(i); ShadowLooper.idleMainLooper(); println("  $i -> ${runCatching { Shadows.shadowOf(dlg()).title }.getOrNull()} ${runCatching { rows().size }.getOrNull()}") }
         for (m in listOf(f::showWorlds, f::showCar, f::showTour, f::showAlbum, f::showDays, f::showMe)) { m(); val k = rows().size; for (i in 0 until k) { m(); Shadows.shadowOf(dlg()).clickOnItem(i); ShadowLooper.idleMainLooper() } }
         f.showMe(); for (g in 1..5) { f.showMe(); Shadows.shadowOf(dlg()).clickOnItem(g); val k = rows().size; for (i in 0 until k) { f.showMe(); Shadows.shadowOf(dlg()).clickOnItem(g); Shadows.shadowOf(dlg()).clickOnItem(i) } }
+        // The world that suits the hour.
+        val p = MainActivity::class.java.getDeclaredField("prefs").apply { isAccessible = true }.get(a) as android.content.SharedPreferences
+        p.edit().putInt("theme", 3).putInt("world_auto", 3).putLong("world_slot", -1L).apply()
+        (MainActivity::class.java.getDeclaredField("ambient").apply { isAccessible = true }.get(a) as AmbientView).themeIndex = AmbientView.MAP
+        f.apply(); println("suits the hour: " + AmbientView.THEME_NAMES[p.getInt("theme", 0)]); assertTrue(p.getLong("world_slot", -1L) > 0)
         f.onDrive(100.0); f.onDrive(500.0); println("dust and tour fine"); c.pause().stop().destroy()
     }
 }

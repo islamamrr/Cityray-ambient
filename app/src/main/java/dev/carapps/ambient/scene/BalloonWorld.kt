@@ -88,23 +88,26 @@ class BalloonWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 
         val glintX = if (night < 0.5f) sunX else moonX; val glint = (1f - cover) * (if (night < 0.5f) 1f - night else night * 0.7f)
         for (y in hor + 1 until h) {
             val z = depth(y); val v = z * 100; val far = ((z - 1.2) / 9).coerceIn(0.0, 0.45).toFloat(); val fine = z < 1.1
-            val lane = floor(v / 34).toInt()
+            val lane = floor(v / 34).toInt(); val off = rnd(lane, 1403) * 90; val inV = v - lane * 34
+            // Worked out once for each field in the row, not for each pixel.
+            var cell = Int.MIN_VALUE; var id = 0; var base = 0; var along1 = false; val step = (t * 1.2).toInt() % 7 + 1401
+            val edge = if (inV < 2.2) (if (lane % 3 == 0) canal else path) else 0
+            var bend = 0.0
             for (x in 0 until w) {
-                val u = (x - cx) * z + along; val rv = riverAt(u); var c: Int
+                val u = (x - cx) * z + along; if (v < 330 && v > 140 && x and 3 == 0 || x == 0) bend = riverAt(u); val rv = bend; var c: Int
                 if (v > rv && v < rv + 62) {
                     c = river
-                    val q = rnd((u / 5).toInt() * 7 + y * 131, (t * 1.2).toInt() % 7 + 1401)
+                    val q = rnd((u / 5).toInt() * 7 + y * 131, step)
                     if (q < 0.10f) c = mix(c, skyHor, 0.45f)
                     if (abs(x - glintX) < 16 && q < 0.4f * glint) c = mix(c, if (night < 0.5f) 0xFFF0C8 else 0xE8ECFF, 0.7f)
                 } else if (v > rv - 5 && v <= rv || v >= rv + 62 && v < rv + 72) c = bank
                 else if (v > 560) c = if (rnd((u / 14).toInt() + lane * 71, 1402) < 0.4f) sand2 else sand
                 else {
                     // A quilt of fields, each with its own crop and its own direction of rows.
-                    val off = rnd(lane, 1403) * 90; val fu = (u + off) / 84; val cell = floor(fu).toInt(); val inU = (fu - cell) * 84; val inV = v - lane * 34
-                    val id = cell * 57 + lane * 911; val r = rnd(id, 1404)
-                    c = if (inV < 2.2) (if (lane % 3 == 0) canal else path) else if (inU < 2.4) path else {
-                        val base = rowCache[(r * crops.size).toInt()]
-                        val row = if (rnd(id, 1405) < 0.5f) inU else inV * 1.6
+                    val fu = (u + off) / 84; val here = floor(fu).toInt(); val inU = (fu - here) * 84
+                    if (here != cell) { cell = here; id = cell * 57 + lane * 911; base = rowCache[(rnd(id, 1404) * crops.size).toInt()]; along1 = rnd(id, 1405) < 0.5f }
+                    c = if (edge != 0) edge else if (inU < 2.4) path else {
+                        val row = if (along1) inU else inV * 1.6
                         if (fine && (row / 3.1).toInt() % 2 == 0) mix(base, 0x20301A, 0.13f) else if (rnd((inU / 4).toInt() * 31 + (inV / 3).toInt() * 17 + id, 1406) < 0.14f) mix(base, 0xFFFFFF, 0.09f) else base
                     }
                 }
