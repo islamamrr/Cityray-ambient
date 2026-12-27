@@ -61,6 +61,10 @@ signed=$(note tile.openstreetmap.org | sed -n 's/^ *This Update: //p' | head -1)
 if [ -n "$signed" ]; then
   adb shell settings put global auto_time 0
   adb shell date -u "@$(( $(date -d "$signed" +%s) - 7200 ))"
+  # A fresh start, or it would reuse the connection it already trusts.
+  adb shell am force-stop dev.carapps.ambient
+  adb shell am start -W -n dev.carapps.ambient/dev.carapps.fog.MainActivity
+  sleep 12
   adb shell input tap $((w * 7 / 10)) $((h - 92 * d / 160))
   sleep 25
   adb shell date -u
