@@ -91,11 +91,66 @@ class AppTest {
         for (i in 0 until n) { top.invoke(a); Shadows.shadowOf(dlg()).clickOnItem(i); ShadowLooper.idleMainLooper(); println("  $i -> ${runCatching { Shadows.shadowOf(dlg()).title }.getOrNull()} ${runCatching { rows().size }.getOrNull()}") }
         for (m in listOf(f::showWorlds, f::showCar, f::showTour, f::showAlbum, f::showDays, f::showMe)) { m(); val k = rows().size; for (i in 0 until k) { m(); Shadows.shadowOf(dlg()).clickOnItem(i); ShadowLooper.idleMainLooper() } }
         f.showMe(); for (g in 1..5) { f.showMe(); Shadows.shadowOf(dlg()).clickOnItem(g); val k = rows().size; for (i in 0 until k) { f.showMe(); Shadows.shadowOf(dlg()).clickOnItem(g); Shadows.shadowOf(dlg()).clickOnItem(i) } }
-        // The world that suits the hour.
+        // The world that suits the hour. The menus above left the road of news open, and that one stays put.
         val p = MainActivity::class.java.getDeclaredField("prefs").apply { isAccessible = true }.get(a) as android.content.SharedPreferences
         p.edit().putInt("theme", 3).putInt("world_auto", 3).putLong("world_slot", -1L).apply()
-        (MainActivity::class.java.getDeclaredField("ambient").apply { isAccessible = true }.get(a) as AmbientView).themeIndex = AmbientView.MAP
+        val v = MainActivity::class.java.getDeclaredField("ambient").apply { isAccessible = true }.get(a) as AmbientView
+        v.stopGame(); v.themeIndex = AmbientView.MAP
         f.apply(); println("suits the hour: " + AmbientView.THEME_NAMES[p.getInt("theme", 0)]); assertTrue(p.getLong("world_slot", -1L) > 0)
         f.onDrive(100.0); f.onDrive(500.0); println("dust and tour fine"); c.pause().stop().destroy()
+    }
+
+    /** app/release.json is what the updater offers, so its version must have news, and the news must point at things that exist. */
+    @Test fun release() {
+        val json = File(System.getProperty("release.json") ?: "release.json").readText()
+        val v = org.json.JSONObject(json)
+        val code = v.getInt("versionCode"); val name = v.getString("versionName")
+        assertTrue("title and teaser are missing", v.getString("title").isNotBlank() && v.getString("teaser").isNotBlank())
+        val newest = News.releases.first()
+        assertTrue("News.kt starts at ${newest.code} (${newest.name}), but release.json says $code ($name)", newest.code == code && newest.name == name)
+        assertTrue("News.kt isn't newest first", News.releases.zipWithNext().all { (a, b) -> a.code > b.code })
+        val c = Robolectric.buildActivity(MainActivity::class.java); c.setup()
+        for (r in News.releases) { assertTrue("${r.name} has no stops", r.stops.isNotEmpty()); for (st in r.stops) {
+            assertTrue("too long: ${st.title}", st.title.length <= 24 && st.line.length <= 115 && st.hint.length <= 115)
+            if (st.secret != null) { assertTrue("no such secret: ${st.secret}", Spotter.of(st.secret) != null); assertTrue("no hint: ${st.title}", st.hint.isNotBlank()) }
+            when (val s = st.show) {
+                is News.Show.Open -> assertTrue("nothing opens for ${s.what}", s.what in c.get().parts)
+                is News.Show.Egg -> assertTrue(s.index in RoadTripScene.EGG_NAMES.indices)
+                is News.Show.Game -> assertTrue(s.index in AmbientView.GAME_NAMES.indices)
+                is News.Show.Landscape -> assertTrue(s.index in RoadTripScene.LANDSCAPE_NAMES.indices)
+                else -> {}
+            }
+        } }
+        for (p in News.Place.entries) assertTrue("no world called ${p.theme}", p.theme in AmbientView.THEME_NAMES)
+        c.pause().stop().destroy()
+        // The file the button reads, as the workflow writes it.
+        val r = Updater.parse(v.put("apk", "Ambient-$code.apk").put("size", 5L).put("sha256", "ab").toString())
+        assertTrue(r.versionCode == code && r.apk == "Ambient-$code.apk" && r.size == 5L)
+        val f = File(out, "hash.txt").apply { writeText("abc") }
+        assertTrue(Updater.hash(f) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"); f.delete()
+    }
+
+    /** Drives the whole road of news: every screen plays, secrets stay hidden, taps and swipes work. */
+    @Test fun news() {
+        val v = AmbientView(RuntimeEnvironment.getApplication()); v.layout(0, 0, 1080, 1920)
+        val found = HashSet<String>(); var went: News.Stop? = null
+        val n = v.startNews({ it in found }, { went = it })!!
+        val b = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
+        fun settle() { val t0 = System.currentTimeMillis(); while ((!n.ready || !n.arrived) && System.currentTimeMillis() - t0 < 20_000) { v.draw(Canvas(b)); Thread.sleep(15) } }
+        for (i in n.road.indices) {
+            settle(); assertTrue("stop $i never played: ${n.here.stop.title}", n.ready && n.arrived && n.at == i)
+            shot(v, "news-%02d".format(i))
+            went = null; touch(v, 540f to 850f, 540f to 850f)
+            assertTrue("stop $i: a hidden one opened, or an open one didn't", (went != null) == (n.here.stop.secret == null))
+            if (i < n.road.size - 1) touch(v, 900f to 850f, 500f to 850f, 300f to 850f)
+        }
+        found += "teapot"; touch(v, 540f to 850f, 540f to 850f); assertTrue("a found secret didn't open", went?.secret == "teapot")
+        touch(v, 900f to 850f, 500f to 850f, 300f to 850f); assertTrue("driving off the end didn't leave", !v.playing)
+        val c = Robolectric.buildActivity(MainActivity::class.java); c.setup()
+        val e = MainActivity::class.java.getDeclaredField("extras").apply { isAccessible = true }.get(c.get()) as Extras
+        for (r in News.releases) for (st in r.stops) { e.visit(st); ShadowLooper.idleMainLooper() }
+        val u = UpdateScreen(c.get(), Updater(c.get())); u.offer(Updater.Release(99, "9.9", "Title", "Teaser", "a.apk", 4_200_000, "x"))
+        println("offer: " + Shadows.shadowOf(org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()).message)
+        c.pause().stop().destroy()
     }
 }

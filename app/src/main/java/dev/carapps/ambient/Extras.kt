@@ -12,6 +12,7 @@ import dev.carapps.ambient.scene.Cargo
 import dev.carapps.ambient.scene.Festival
 import dev.carapps.ambient.scene.GrandTour
 import dev.carapps.ambient.scene.Look
+import dev.carapps.ambient.scene.News
 import dev.carapps.ambient.scene.Paints
 import dev.carapps.ambient.scene.Passenger
 import dev.carapps.ambient.scene.PixelWorld
@@ -356,6 +357,37 @@ class Extras(private val activity: Activity, private val prefs: SharedPreference
     private fun bestKey(kind: Int) = if (kind == 1) "overtake_best" else "hop_best"
 
     fun gameOver(kind: Int, score: Int) { if (score > prefs.getInt(bestKey(kind), 0)) prefs.edit().putInt(bestKey(kind), score).apply() }
+
+    // ---------- What's new ----------
+
+    /** Opens part of the settings by name, for the news (see News.Show.Open). */
+    var openPart: (String) -> Unit = {}
+
+    /** The road of news. Returns whether it opened. */
+    fun showNews(): Boolean {
+        if (!parked()) { toast("Only when the car is standing still."); return false }
+        return ambient.startNews({ prefs.contains("spot_$it") }, ::visit) != null
+    }
+
+    /** Goes to what a big screen on the road of news was showing. */
+    internal fun visit(stop: News.Stop) {
+        ambient.stopGame()
+        val at = if (stop.hour.isNaN()) 0L else todayAt(stop.hour)
+        fun road(landscape: Int, weather: Weather? = null, festival: Festival? = null, egg: Int = -1, at: Long = 0L) {
+            setWorld(AmbientView.ROAD)
+            ambient.show(AmbientView.Demo(stop.title, atMs = at, landscape = landscape, weather = weather, festival = festival) { if (egg >= 0) (it as? RoadTripScene)?.summonEgg(egg) })
+        }
+        when (val s = stop.show) {
+            is News.Show.World -> setWorld(AmbientView.THEME_NAMES.indexOf(s.place.theme))
+            is News.Show.Landscape -> road(s.index)
+            is News.Show.Day -> road(s.landscape, festival = s.festival, at = at)
+            is News.Show.Sky -> road(s.landscape, weather = s.weather, at = at)
+            is News.Show.Egg -> road(RoadTripScene.EGG_LAND[s.index], weather = Weather.CLEAR, egg = s.index, at = when (RoadTripScene.EGG_NIGHT[s.index]) { 1 -> todayAt(21.0); 0 -> todayAt(11.0); else -> 0L })
+            is News.Show.Game -> if (parked()) ambient.startGame(s.index, prefs.getInt(bestKey(s.index), 0))
+            News.Show.Stickers -> showCar()
+            is News.Show.Open -> openPart(s.what)
+        }
+    }
 
     // ---------- Show me ----------
 

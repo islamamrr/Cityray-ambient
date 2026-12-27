@@ -37,6 +37,8 @@ open class SeatWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.515f).toInt(), (h
     private var lastPace = 1.0
     private var here = 0
 
+    override fun focus() = w / 2 to (h * 0.52f).toInt()
+
     override fun drawWorld() {
         beforeDraw()
         here = if (land >= 0) land else ((rnd(floor(epoch / 600_000.0).toInt(), 1200) * RoadTripScene.LANDSCAPE_NAMES.size).toInt()).coerceAtMost(RoadTripScene.LANDSCAPE_NAMES.size - 1)

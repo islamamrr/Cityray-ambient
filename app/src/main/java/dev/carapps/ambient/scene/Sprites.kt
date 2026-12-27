@@ -387,12 +387,12 @@ object TinyFont {
 
     fun width(text: String): Int = text.length * 4 - 1
 
-    fun draw(px: Px, text: String, x: Int, y: Int, c: Int, a: Float = 1f) {
+    fun draw(px: Px, text: String, x: Int, y: Int, c: Int, a: Float = 1f, scale: Int = 1) {
         var cx = x
         for (ch in text.uppercase()) {
             val g = glyphs[ch] ?: glyphs[' ']!!
-            for (i in 0 until 15) if (g[i] == '1') px.blend(cx + i % 3, y + i / 3, c, a)
-            cx += 4
+            for (i in 0 until 15) if (g[i] == '1') for (sy in 0 until scale) for (sx in 0 until scale) px.blend(cx + i % 3 * scale + sx, y + i / 3 * scale + sy, c, a)
+            cx += 4 * scale
         }
     }
 }

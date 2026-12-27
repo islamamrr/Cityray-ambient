@@ -11,6 +11,8 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import android.text.format.DateFormat
@@ -30,6 +32,8 @@ import dev.carapps.ambient.scene.HopGame
 import dev.carapps.ambient.scene.Look
 import dev.carapps.ambient.scene.MapWorld
 import dev.carapps.ambient.scene.MoonWorld
+import dev.carapps.ambient.scene.News
+import dev.carapps.ambient.scene.NewsWorld
 import dev.carapps.ambient.scene.OvertakeGame
 import dev.carapps.ambient.scene.Passenger
 import dev.carapps.ambient.scene.PixelFont
@@ -211,7 +215,7 @@ class AmbientView(context: Context) : View(context) {
     // time it is shown, off the main thread, and kept.
     private val worlds = arrayOfNulls<PixelWorld>(THEME_COUNT)
     private val building = BooleanArray(THEME_COUNT)
-    private var game: PixelWorld? = null // always an Arcade too
+    private var game: PixelWorld? = null // an Arcade, or the road of news
     private var sceneBitmap: Bitmap? = null
     private var sceneScale = 6
     private var sceneW = 0
@@ -271,6 +275,19 @@ class AmbientView(context: Context) : View(context) {
         g.onOver = { sc -> listener?.onGameOver(kind, sc) }
         game = g
         invalidate()
+    }
+
+    /** Opens the road of news; [found] says which secrets are out, [onGo] gets the screen that was tapped. */
+    fun startNews(found: (String) -> Boolean, onGo: (News.Stop) -> Unit): NewsWorld? {
+        if (sceneW == 0) return null
+        demo = null
+        val n = NewsWorld(sceneW, sceneH, found)
+        connect(n)
+        n.onGo = onGo
+        n.onLeave = { stopGame() }
+        game = n
+        invalidate()
+        return n
     }
 
     /** Is the world on screen built yet? */
@@ -578,7 +595,7 @@ class AmbientView(context: Context) : View(context) {
         sc.sticker = sticker
         sc.passenger = passenger
         sc.carDust = carDust
-        if (sc is RoadTripScene) {
+        if (sc is RoadTripScene && sc !is NewsWorld) {
             sc.landscapeOverride = if (d != null && d.landscape >= 0) d.landscape else landscape
             sc.tourKm = if (roadFollowsTour && (d == null || d.landscape < 0) && game == null) tourKm else Double.NaN
             sc.placeName = placeName
@@ -642,6 +659,7 @@ class AmbientView(context: Context) : View(context) {
     }
 
     private fun drawPixelClock(c: Canvas, w: Float, h: Float, u: Float, cal: Calendar, p: Palette) {
+        (game as? NewsWorld)?.let { drawNewsText(c, w, h, u, it); return }
         val s = sceneScale
         // Each font pixel is a whole number of scene pixels, so the clock sits on the same grid.
         val block = max(1, Math.round(u * 0.03f / s)) * s
@@ -680,6 +698,29 @@ class AmbientView(context: Context) : View(context) {
         }
         datePaint.clearShadowLayer()
     }
+
+    /** What the big screen in front of the car is about, where the clock usually is. */
+    private fun drawNewsText(c: Canvas, w: Float, h: Float, u: Float, n: NewsWorld) {
+        val o = n.here
+        val shown = n.open(o)
+        val ink = if (look == Look.NORMAL) 0xFFFFFFFF.toInt() else look.text or 0xFF000000.toInt()
+        clockHit.setEmpty()
+        fun line(text: String, y: Float, size: Float, face: Typeface, color: Int, lines: Int): Float {
+            newsPaint.typeface = face; newsPaint.textSize = u * size; newsPaint.color = color
+            if (lines == 1) { val wide = newsPaint.measureText(text); if (wide > w * 0.84f) newsPaint.textSize *= w * 0.84f / wide }
+            newsPaint.setShadowLayer(u * 0.006f, 0f, u * 0.003f, 0xCC101428.toInt())
+            val l = StaticLayout.Builder.obtain(text, 0, text.length, newsPaint, (w * 0.84f).toInt() + 1)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER).setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED).setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END).setLineSpacing(0f, 1.08f).build()
+            c.save(); c.translate(w * 0.08f, y); l.draw(c); c.restore()
+            return y + l.height
+        }
+        var y = line("What's new in ${o.release.name}", h * 0.115f, 0.036f, medium, (ink and 0xFFFFFF) or 0xD0000000.toInt(), 1)
+        y = line(if (shown) o.stop.title else "Something hidden", y + u * 0.008f, 0.085f, medium, ink, 1)
+        line(if (shown) o.stop.line else o.stop.hint, y + u * 0.014f, 0.042f, medium, (ink and 0xFFFFFF) or 0xE8000000.toInt(), 3)
+        line("Swipe to drive  ·  Tap the screen to go in  ·  Hold to leave", h * 0.89f, 0.034f, medium, (ink and 0xFFFFFF) or 0xD0000000.toInt(), 1)
+    }
+
+    private val newsPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
 
     // ---------- Now playing ----------
 
@@ -942,9 +983,14 @@ class AmbientView(context: Context) : View(context) {
             }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(longPress)
-                if (longPressed || rubbing || game != null) return true
+                if (longPressed || rubbing) return true
                 val dx = e.x - downX
                 val dy = e.y - downY
+                if (sc is NewsWorld) {
+                    if (abs(dx) < slop && abs(dy) < slop) sc.tap(x, y) else if (abs(dx) > abs(dy)) sc.swipe(dx / sceneScale)
+                    invalidate()
+                }
+                if (game != null) return true
                 when {
                     abs(dx) < slop && abs(dy) < slop -> if (!controlTap(e.x, e.y)) {
                         if (clockHit.contains(e.x, e.y)) { if (demo != null) demo = null else playDay() } else sc?.tap(x, y)

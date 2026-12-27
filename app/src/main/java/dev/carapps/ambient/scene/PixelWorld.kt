@@ -1510,6 +1510,9 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
     protected open val carFloor: Int get() = h * 644 / 1000
     protected val carBaseTop: Int get() = carFloor - 3 - (Sprites.CAR_WHEEL_Y + 6)
 
+    /** The middle of what is worth seeing, for a small picture of this world. */
+    internal open fun focus(): Pair<Int, Int> = carLeft + Sprites.CAR_W / 2 to carFloor - 44
+
     // ---------- What a world can change about the shared parts ----------
 
     protected open val castsShadow = true

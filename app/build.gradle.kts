@@ -1,7 +1,12 @@
+import groovy.json.JsonSlurper
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+// The version lives in release.json, which also tells the app what the newest release is.
+val release = JsonSlurper().parse(file("release.json")) as Map<*, *>
 
 android {
     namespace = "dev.carapps.ambient"
@@ -12,8 +17,8 @@ android {
         minSdk = 26
         // The head unit runs Android 11, so target it directly.
         targetSdk = 30
-        versionCode = 17
-        versionName = "1.1"
+        versionCode = (release["versionCode"] as Number).toInt()
+        versionName = release["versionName"] as String
     }
 
     // A fixed key committed to the repo, so each new build installs over the last one.

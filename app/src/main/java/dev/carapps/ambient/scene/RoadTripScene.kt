@@ -110,8 +110,8 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
     // ---------- Layout, in scene pixels ----------
 
     private val midBase = skyBottom
-    private val roadTop = (h * 0.594f).toInt()
-    private val roadBottom = (h * 0.644f).toInt()
+    protected val roadTop = (h * 0.594f).toInt()
+    protected val roadBottom = (h * 0.644f).toInt()
     override val carFloor get() = roadBottom
     private val laneY = (roadTop + roadBottom) / 2
 

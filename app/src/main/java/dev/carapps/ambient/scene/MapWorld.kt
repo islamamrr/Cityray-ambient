@@ -291,6 +291,9 @@ class MapWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.29f).toInt(), (h * 0.30
         TinyFont.draw(this, "N", cx - 1, cy - 22 + 0, ink)
     }
 
+    /** The car on its tour. */
+    override fun focus() = GrandTour.at(tourKm).let { pos -> GrandTour.point(pos.to, pos.done).let { px(it[0]).roundToInt() to py(it[1]).roundToInt() } }
+
     override fun onCar(x: Float, y: Float) = false
 
     override fun tap(x: Float, y: Float) {

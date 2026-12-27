@@ -10,6 +10,8 @@ A full-screen ambient clock for the Geely Cityray's vertical 13" screen, with a 
 - **The car on screen follows yours:** speed, lights, indicators, wipers, windows and horn, where the head unit reports them. It gathers dust with real kilometres; rub it clean.
 - **Special days:** Ramadan, the Eids, Sham El-Nessim, 6 October, New Year and others dress up the road, and so can your own days.
 - **Things to touch:** nearly everything. Rare sights go into the Spotter's album. Tap the clock to watch a day go by in 40 seconds. Hold anywhere for settings, where "Show me" plays any weather, festival, sky event or easter egg, and "Play a game" has two small games for when the car is parked. Three things to find each day earn stars, which unlock stickers for the car.
+- **Updates by itself:** "Check for updates" in the settings gets the newest version over the internet and hands it to Android, which asks before installing. If the car screen won't, the APK is saved in Downloads for a file explorer. The app also looks quietly twice a day and mentions a new version once.
+- **What's new is a road:** after an update the car drives past big screens, each playing something new. Swipe to drive, tap a screen to go there. Some stay behind a curtain until you find them.
 - **Previews:** `docs/road-trip/`; to render your own, `cd tools/scene-preview && gradle run --args="out"`. The "Ambient app check" workflow also runs the real screens and menus on Android 11 and keeps the screenshots.
 - **Dim:** double-tap anywhere outside the music controls.
 - **Now playing:** shows title, artist and art from whichever app is playing, with previous / play-pause / next.
@@ -19,6 +21,16 @@ A full-screen ambient clock for the Geely Cityray's vertical 13" screen, with a 
 ## Build
 
 GitHub Actions builds the APK on every push. Download it from the run's **Artifacts** section.
+
+## Release
+
+`app/release.json` holds the version. To release the ambient app:
+
+1. Raise `versionCode` and `versionName` in `app/release.json`, and write its `title` and `teaser` (shown when an update is offered).
+2. Add a release with the same `versionCode` at the top of `app/src/main/java/dev/carapps/ambient/scene/News.kt`. A test fails if you forget.
+3. Merge to `main`. The build publishes the APK and `ambient.json` to the [`ambient-latest`](https://github.com/islamamrr/cityray-ambient/releases/tag/ambient-latest) release, where the app looks. Nothing is published while the `versionCode` stays the same, or from other branches.
+
+Keep the application id and `debug.keystore` as they are, or updates won't install over the old version.
 
 ## Install
 

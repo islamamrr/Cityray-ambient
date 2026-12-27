@@ -19,6 +19,7 @@ import dev.carapps.car.CarDecode
 import dev.carapps.car.ParkWatcher
 import dev.carapps.ambient.scene.Px
 import dev.carapps.ambient.scene.Weather
+import kotlin.math.abs
 
 class MainActivity : Activity() {
 
@@ -43,6 +44,8 @@ class MainActivity : Activity() {
             main.postDelayed(this, 60_000L)
         }
     }
+    private val welcome = Runnable { welcome() }
+    private val quietCheck = Runnable { quietCheck() }
     private val infoTick = object : Runnable {
         override fun run() {
             updateInfo()
@@ -66,6 +69,7 @@ class MainActivity : Activity() {
         setContentView(ambient)
         extras = Extras(this, prefs, ambient)
         extras.parked = { standingStill() }
+        extras.openPart = { parts[it]?.invoke() }
         extras.apply()
 
         feed = WeatherFeed(this, prefs) { l ->
@@ -122,6 +126,8 @@ class MainActivity : Activity() {
             override fun onGameOver(kind: Int, score: Int) = extras.gameOver(kind, score)
         }
 
+        // The first car readings are in by then, so we know whether it is parked.
+        main.postDelayed(welcome, 2_500L)
         if (!prefs.getBoolean("hinted3", false)) {
             ambient.flashMessage("Swipe for new worlds  ·  Tap the clock  ·  Hold for settings", 9000)
             prefs.edit().putBoolean("hinted3", true).apply()
@@ -140,11 +146,13 @@ class MainActivity : Activity() {
         if (liveWeatherOn()) feed.start()
         main.post(weatherTick)
         main.post(infoTick)
+        main.postDelayed(quietCheck, 20_000L)
         ambient.invalidate()
     }
 
     override fun onDestroy() {
         phone.stop()
+        main.removeCallbacks(welcome)
         super.onDestroy()
     }
 
@@ -157,6 +165,7 @@ class MainActivity : Activity() {
         feed.stop()
         main.removeCallbacks(weatherTick)
         main.removeCallbacks(infoTick)
+        main.removeCallbacks(quietCheck)
         lastGear = CarDecode.Gear.UNKNOWN
         super.onPause()
     }
@@ -402,7 +411,7 @@ class MainActivity : Activity() {
 
     // ---------- Settings (long-press anywhere) ----------
 
-    private fun showSettings(): Unit = menu("Ambient settings", listOf(
+    private fun showSettings(): Unit = menu("Settings", listOf(
         "Worlds and looks" to extras::showWorlds,
         "My car" to extras::showCar,
         "Grand tour of Egypt" to extras::showTour,
@@ -415,7 +424,54 @@ class MainActivity : Activity() {
         "Prayer times" to ::showPrayers,
         "Places" to ::showPlaces,
         "Screen and checks" to ::showScreen,
+        "What's new" to { extras.showNews() },
+        "Check for updates" to ::checkForUpdates,
     ))
+
+    /** Parts of the settings the road of news can open, by name. */
+    internal val parts: Map<String, () -> Unit> = mapOf(
+        "updates" to ::checkForUpdates,
+        "weather" to ::showWeather,
+        "prayers" to ::showPrayers,
+        "places" to ::showPlaces,
+        "screen" to ::showScreen,
+        "car" to { extras.showCar() },
+        "tour" to { extras.showTour() },
+        "daily" to { extras.showDaily() },
+        "album" to { extras.showAlbum() },
+        "days" to { extras.showDays() },
+        "worlds" to { extras.showWorlds() },
+        "games" to { extras.playGame() },
+    )
+
+    // ---------- Updates ----------
+
+    private val updater by lazy { Updater(this) }
+    private val updateScreen by lazy { UpdateScreen(this, updater) }
+
+    private fun checkForUpdates() = updateScreen.check()
+
+    /** After an update, the road of what's new opens by itself, once, and only when parked. */
+    private fun welcome() {
+        val seen = prefs.getInt("news_seen", if (prefs.getBoolean("hinted3", false)) 0 else updater.installedCode)
+        if (seen >= updater.installedCode) { prefs.edit().putInt("news_seen", seen).apply(); return }
+        if (!standingStill()) { ambient.flashMessage("Version ${updater.installedName} is in. Hold for settings, then What's new", 7000); return }
+        if (extras.showNews()) prefs.edit().putInt("news_seen", updater.installedCode).apply()
+    }
+
+    /** Looks for a new version at most twice a day, and mentions each one once. */
+    private fun quietCheck() {
+        val now = System.currentTimeMillis()
+        if (abs(now - prefs.getLong("update_checked", 0L)) < 12 * 3_600_000L) return
+        updater.check { a ->
+            if (a is Updater.Answer.Failed) return@check
+            prefs.edit().putLong("update_checked", now).apply()
+            if (a is Updater.Answer.Newer && prefs.getInt("update_told", 0) < a.release.versionCode && !ambient.playing) {
+                prefs.edit().putInt("update_told", a.release.versionCode).apply()
+                ambient.flashMessage("Version ${a.release.versionName} is out. Hold for settings, then Check for updates", 8000)
+            }
+        }
+    }
 
     private fun showWeather(): Unit {
         val offline = prefs.getString("offline_weather", "AUTO") ?: "AUTO"
