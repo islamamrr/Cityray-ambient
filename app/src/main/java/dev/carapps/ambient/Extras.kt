@@ -389,6 +389,8 @@ class Extras(private val activity: Activity, private val prefs: SharedPreference
         }
     }
 
+    fun showRoad() = setWorld(AmbientView.ROAD)
+
     // ---------- Show me ----------
 
     private fun at(y: Int, m: Int, d: Int, hour: Double): Long =

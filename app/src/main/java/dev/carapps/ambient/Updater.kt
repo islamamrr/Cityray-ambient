@@ -138,7 +138,7 @@ class Updater(context: Context) {
         installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
         val id = installer.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply { setAppPackageName(context.packageName) })
         installer.openSession(id).use { s ->
-            s.openWrite("ambient.apk", 0, file.length()).use { out -> file.inputStream().use { it.copyTo(out) }; s.fsync(out) }
+            s.openWrite("sekka.apk", 0, file.length()).use { out -> file.inputStream().use { it.copyTo(out) }; s.fsync(out) }
             listen(id, say)
             val i = Intent(ACTION_RESULT).setPackage(context.packageName)
             // Android fills in the result, so the intent has to be changeable (the default before Android 12).

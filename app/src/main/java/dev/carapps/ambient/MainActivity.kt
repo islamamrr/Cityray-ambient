@@ -411,7 +411,7 @@ class MainActivity : Activity() {
 
     // ---------- Settings (long-press anywhere) ----------
 
-    private fun showSettings(): Unit = menu("Settings", listOf(
+    private fun showSettings(): Unit = menu("Sekka", listOf(
         "Worlds and looks" to extras::showWorlds,
         "My car" to extras::showCar,
         "Grand tour of Egypt" to extras::showTour,
@@ -431,6 +431,7 @@ class MainActivity : Activity() {
     /** Parts of the settings the road of news can open, by name. */
     internal val parts: Map<String, () -> Unit> = mapOf(
         "updates" to ::checkForUpdates,
+        "road" to { extras.showRoad() },
         "weather" to ::showWeather,
         "prayers" to ::showPrayers,
         "places" to ::showPlaces,

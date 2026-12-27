@@ -1,4 +1,6 @@
-# Car Ambient
+# Sekka (the ambient app)
+
+Sekka (سكة) is Egyptian for the road. Its id is still `dev.carapps.ambient`, so it installs over the older "Ambient".
 
 A full-screen ambient clock for the Geely Cityray's vertical 13" screen, with a now-playing card.
 

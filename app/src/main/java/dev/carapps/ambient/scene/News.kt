@@ -46,6 +46,7 @@ object News {
 
     val releases = listOf(
         Release(18, "2.0", "27 December 2026", RoadTripScene.NILE, listOf(
+            Stop("Its name is Sekka", "The ambient app has a name now, and it is what you are on all day: the road.", Show.Open("road") { x, y, w, h, t -> nameSign(x, y, w, h, t) }, 17.0),
             Stop("It updates itself", "New versions now come over the internet. Hold the screen, then tap Check for updates.", Show.Open("updates") { x, y, w, h, t -> parcel(x, y, w, h, t) }),
             Stop("Extra! Extra!", "The paper boy rides this road, and he throws well.", Show.Landscape(RoadTripScene.NILE), secret = "paperboy", hint = "Somebody cycles along this very road with the news. Catch him."),
         )),
@@ -72,6 +73,55 @@ object News {
             Stop("Special days", "Ramadan, the Eids, Sham El-Nessim and your own days dress up the road.", Show.Day(Festival.RAMADAN), 18.6),
             Stop("Tea for nobody", "Nobody knows who left the teapot there.", Show.World(Place.MOON), 21.0, secret = "teapot", hint = "Far from home, and very rare. It would be nice with sugar."),
         )),
+    )
+
+    /** Sekka, the way street names are written in Egypt: white on blue enamel, on a sunlit wall. */
+    private fun Px.nameSign(x: Int, y: Int, w: Int, h: Int, t: Double) {
+        for (yy in 0 until h) for (xx in 0 until w) {
+            val row = yy / 9; val col = (xx + row % 2 * 11) / 22
+            val mortar = yy % 9 == 0 || (xx + row % 2 * 11) % 22 == 0
+            val c = Px.mix(0xD8AE78, 0xC4935C, Px.rnd(row * 31 + col, 2310))
+            put(x + xx, y + yy, if (mortar) 0xB07F4C else c)
+        }
+        val sw = 134; val sh = 82; val x0 = x + (w - sw) / 2; val y0 = y + (h - sh) / 2 - 4
+        for (yy in 0..sh) for (xx in 0..sw) { blend(x0 + xx + 3, y0 + yy + 4, 0x3A2010, 0.35f) }
+        rect(x0, y0, x0 + sw, y0 + sh, 0xF4F2EA); rect(x0 + 2, y0 + 2, x0 + sw - 2, y0 + sh - 2, 0x1C4C9A); rect(x0 + 5, y0 + 5, x0 + sw - 5, y0 + 5, 0xF4F2EA); rect(x0 + 5, y0 + sh - 5, x0 + sw - 5, y0 + sh - 5, 0xF4F2EA); rect(x0 + 5, y0 + 5, x0 + 5, y0 + sh - 5, 0xF4F2EA); rect(x0 + sw - 5, y0 + 5, x0 + sw - 5, y0 + sh - 5, 0xF4F2EA)
+        for ((dx, dy) in listOf(9 to 9, sw - 9 to 9, 9 to sh - 9, sw - 9 to sh - 9)) rect(x0 + dx - 1, y0 + dy - 1, x0 + dx, y0 + dy, 0xC8C4B4)
+        val ax = x0 + (sw - SEKKA[0].length) / 2 + 1; val ay = y0 + 14
+        SEKKA.forEachIndexed { j, r -> r.forEachIndexed { i, ch -> if (ch == '#') put(ax + i, ay + j, 0xFFFFFF) } }
+        TinyFont.draw(this, "SEKKA", x0 + (sw - TinyFont.width("SEKKA") * 3) / 2 + 1, y0 + sh - 26, 0xFFFFFF, scale = 3)
+        // The sun passes over the enamel now and then.
+        val g = (t % 6.0) * 90 - 60
+        for (yy in 3 until sh - 2) for (k in 0..13) { val xx = (g + k - yy * 0.5).toInt(); if (xx in 3..sw - 3) blend(x0 + xx, y0 + yy, 0xFFFFFF, if (k in 4..9) 0.22f else 0.1f) }
+    }
+
+    private val SEKKA = arrayOf(
+        "......................................#..............................",
+        "...................................####..............................",
+        "................................#######..............................",
+        ".............................##########..............................",
+        ".........................##############..............................",
+        ".......................#############.................................",
+        ".....................############....................................",
+        ".....................#########.......................................",
+        ".....................#######.........................................",
+        ".....##..###.........#######.........................................",
+        ".....##..###.........#######.........................................",
+        ".....................########........................................",
+        "......................########.......................................",
+        ".......................#######.......................................",
+        "........#######.........#######................................######",
+        "....###########..........#######...............................######",
+        "...############..........########.........######.....######....######",
+        "..#############...........#######.........######.....######....######",
+        ".#######.######............#######........######.....######....######",
+        "#######..######.............#######.......######....#######....######",
+        "######....######............########......######....#######...#######",
+        "#################..........##########...#########...########..######.",
+        "####################################################################.",
+        ".###################################################################.",
+        "..#####################################################.###########..",
+        ".............##################...##########..########...#########...",
     )
 
     /** A parcel that comes down by parachute and opens. */

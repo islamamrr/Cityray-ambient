@@ -124,8 +124,8 @@ class AppTest {
         for (p in News.Place.entries) assertTrue("no world called ${p.theme}", p.theme in AmbientView.THEME_NAMES)
         c.pause().stop().destroy()
         // The file the button reads, as the workflow writes it.
-        val r = Updater.parse(v.put("apk", "Ambient-$code.apk").put("size", 5L).put("sha256", "ab").toString())
-        assertTrue(r.versionCode == code && r.apk == "Ambient-$code.apk" && r.size == 5L)
+        val r = Updater.parse(v.put("apk", "Sekka-$code.apk").put("size", 5L).put("sha256", "ab").toString())
+        assertTrue(r.versionCode == code && r.apk == "Sekka-$code.apk" && r.size == 5L)
         val f = File(out, "hash.txt").apply { writeText("abc") }
         assertTrue(Updater.hash(f) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"); f.delete()
     }

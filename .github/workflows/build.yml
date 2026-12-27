@@ -87,17 +87,17 @@ jobs:
             gh release download ambient-latest -p ambient.json -O published.json || echo '{"versionCode":0}' > published.json
           else
             echo '{"versionCode":0}' > published.json
-            gh release create ambient-latest --title "Ambient" --notes "The newest ambient app." --latest=false --target "${{ github.sha }}"
+            gh release create ambient-latest --title "Sekka" --notes "The newest version of Sekka, the ambient app." --latest=false --target "${{ github.sha }}"
           fi
           published=$(jq -r .versionCode published.json)
           if [ "$code" -le "$published" ]; then echo "Version $code is already published."; exit 0; fi
-          apk="Ambient-$code.apk"
+          apk="Sekka-$code.apk"
           cp app/build/outputs/apk/debug/*.apk "$apk"
           jq --arg apk "$apk" --argjson size "$(stat -c %s "$apk")" --arg sha "$(sha256sum "$apk" | cut -d' ' -f1)" \
             '. + {apk: $apk, size: $size, sha256: $sha}' app/release.json > ambient.json
           gh release upload ambient-latest "$apk" --clobber
           gh release upload ambient-latest ambient.json --clobber
-          gh release edit ambient-latest --title "Ambient $(jq -r .versionName app/release.json)" --notes "$(jq -r '.title + "\n\n" + .teaser' app/release.json)"
+          gh release edit ambient-latest --title "Sekka $(jq -r .versionName app/release.json)" --notes "$(jq -r '.title + "\n\n" + .teaser' app/release.json)"
           # Only the one before stays, for a download that is under way.
-          gh release view ambient-latest --json assets --jq '.assets[].name' | grep '^Ambient-.*\.apk$' | sort -t- -k2 -n | head -n -2 |
+          gh release view ambient-latest --json assets --jq '.assets[].name' | grep '^Sekka-.*\.apk$' | sort -t- -k2 -n | head -n -2 |
             while read -r old; do gh release delete-asset ambient-latest "$old" --yes; done
