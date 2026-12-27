@@ -6,6 +6,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
@@ -42,6 +43,7 @@ object MapCheck {
             } finally {
                 running = false
             }
+            Log.i("FogMap", r.verdict + ". " + r.details.replace("\n\n", " | "))
             Handler(Looper.getMainLooper()).post { done(r) }
         }
         return true
