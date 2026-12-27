@@ -38,15 +38,17 @@ class AppTest {
         val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         val v = AmbientView(a); a.setContentView(v); ShadowLooper.idleMainLooper()
         v.layout(0, 0, 1080, 1920)
+        // Robolectric has no localized date patterns; Android does.
+        AmbientView::class.java.getDeclaredField("datePattern\$delegate").apply { isAccessible = true }.set(v, lazyOf("EEEE, d MMMM"))
         val seen = ArrayList<String>(); var wiped = 0; var over = -1
         v.listener = object : AmbientView.Listener {
             override fun onThemeChanged(theme: Int) {}; override fun onDimChanged(dimmed: Boolean) {}; override fun onPlayPause() { println("PLAYPAUSE") }
             override fun onNext() {}; override fun onPrevious() {}; override fun onRequestAccess() {}; override fun onOpenSettings() {}
             override fun onSpotted(key: String) { seen += key }; override fun onCarWiped(dust: Float) { wiped++ }; override fun onGameOver(score: Int) { over = score }
         }
-        val art = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFCC6644.toInt()) }
+        val art = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { for (y in 0 until 64) for (x in 0 until 64) { val d = Math.hypot(x - 32.0, y - 40.0); setPixel(x, y, if (d < 14) 0xFFFFE0A0.toInt() else if (d < 20) 0xFFF08A50.toInt() else if (y > 44) 0xFF1E4A6A.toInt() else 0xFF7A3A6A.toInt()) } }
         v.setNowPlaying(NowPlaying(title = "Nour El Ein", artist = "Amr Diab", art = art, isPlaying = true, appLabel = "Music"), true)
-        v.outsideTempC = 17f; v.infoLine = "Asr 14:42  ·  Trip 23.4 km"; v.tourKm = 900.0; v.carDust = 0.9f
+        v.outsideTempC = 17f; v.infoLine = "Asr 14:42  ·  Trip 23.4 km"; v.tourKm = 900.0
         for (th in AmbientView.FIRST_WORLD until AmbientView.THEME_COUNT) { v.themeIndex = th; ready(v); shot(v, AmbientView.THEME_NAMES[th].replace(' ', '-')); assertTrue(AmbientView.THEME_NAMES[th] + " draws", v.currentWorldReady()) }
         // Every world by day and at dusk.
         val noon = java.time.LocalDate.of(2026, 12, 27).atTime(10, 30).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -57,6 +59,7 @@ class AppTest {
         }
         v.show(AmbientView.Demo(" ", seconds = 0)); Thread.sleep(5)
         // Rub the car on the road trip.
+        v.carDust = 0.9f
         v.themeIndex = AmbientView.ROAD; ready(v)
         touch(v, *(0..12).map { (240f + it * 12) to 1205f + (it % 2) * 12 }.toTypedArray()); println("wiped $wiped, dust ${v.carDust}"); assertTrue("rubbing cleans the car", wiped > 0)
         // Tap the clock: the day plays.

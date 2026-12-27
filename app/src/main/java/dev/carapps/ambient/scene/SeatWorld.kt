@@ -241,7 +241,7 @@ class SeatWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.515f).toInt(), (h * 0.
         drawCluster(top)
         drawDuckAndMirror(face, soft, trim)
         drawWheelRim()
-        if (musicPlaying) for (k in 0..15) { val hh = (2 + 9 * abs(sin(t * (2 + k * 0.37) + k))).toInt(); for (j in 0 until hh step 2) put(w - 78 + k * 4, dash + 40 - j, mood).also { put(w - 77 + k * 4, dash + 40 - j, mood) } }
+        if (musicPlaying) for (k in 0..15) { val hh = (2 + 9 * abs(sin(t * (2 + k * 0.37) + k))).toInt(); for (j in 0 until hh step 2) { put(w - 78 + k * 4, dash + 33 - j, mood); put(w - 77 + k * 4, dash + 33 - j, mood) } }
     }
 
     private fun drawCluster(hood: Int) {

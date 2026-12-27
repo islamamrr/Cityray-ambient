@@ -25,6 +25,12 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
+      # Robolectric downloads Android itself from Maven Central, which sometimes says "too many requests".
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.13-sdk30
+
       - name: Draw every world and open every menu
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
 

@@ -43,7 +43,7 @@ class MapWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.29f).toInt(), (h * 0.30
     /** The big islands: centre, then half width and height in degrees. */
     private val islands = doubleArrayOf(33.1, 35.05, 0.85, 0.27, 33.95, 35.45, 0.5, 0.1, 25.2, 35.12, 1.1, 0.17, 27.95, 36.2, 0.2, 0.32, 27.1, 35.55, 0.12, 0.28)
     private val redSea = doubleArrayOf(32.55, 29.97, 32.35, 29.6, 32.65, 29.11, 33.1, 28.36, 33.5, 27.85, 33.68, 27.4, 33.83, 27.2, 33.97, 26.73, 34.28, 26.1, 34.9, 25.07, 35.5, 23.95, 35.62, 23.4,
-        35.75, 22.9, 36.65, 22.22, 36.95, 21.9, 37.2, 20.0, 40.0, 20.0, 39.0, 22.0, 38.05, 24.1, 37.25, 25.05, 36.45, 26.2, 35.7, 27.35, 34.62, 28.02, 34.8, 28.5, 34.95, 29.3, 34.98, 29.53,
+        35.75, 22.9, 36.65, 22.22, 36.95, 21.9, 37.2, 20.0, 37.4, 18.5, 38.6, 16.0, 43.0, 16.0, 39.0, 22.0, 38.05, 24.1, 37.25, 25.05, 36.45, 26.2, 35.7, 27.35, 34.62, 28.02, 34.8, 28.5, 34.95, 29.3, 34.98, 29.53,
         34.86, 29.47, 34.66, 28.97, 34.52, 28.5, 34.45, 28.1, 34.3, 27.87, 34.22, 27.72, 33.6, 28.23, 33.18, 28.9, 32.7, 29.59, 32.6, 29.97)
     private val nile = doubleArrayOf(32.9, 24.09, 32.93, 24.48, 32.87, 24.98, 32.55, 25.29, 32.64, 25.7, 32.75, 26.16, 32.24, 26.05, 31.7, 26.55, 31.18, 27.18, 30.75, 28.1, 31.1, 29.07, 31.24, 30.04, 31.12, 30.19)
     private val rosetta = doubleArrayOf(31.12, 30.19, 30.82, 30.6, 30.75, 30.95, 30.52, 31.2, 30.38, 31.47)
@@ -107,7 +107,13 @@ class MapWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.29f).toInt(), (h * 0.30
                 val m = max(hillsW, sinai)
                 if (m > 0.12) { val a = rnd((x / 4) * 7 + (y / 4) * 311, 1005) + rnd((x / 2) * 29 + (y / 2) * 53, 1006) * 0.6; c = mix(c, if (a > 0.95) 0xD8A880 else if (a < 0.5) 0x8A5E48 else 0xB07C5C, (m * 1.1).toFloat().coerceAtMost(0.85f)) }
                 for (k in oases.indices step 2) if (hypot(lon - oases[k], (lat - oases[k + 1])) < 0.11 + wob) c = if (rnd(x + y * 7, 1007) < 0.3f) 0x4E8A40 else 0x6EA850
-                if (lon > 34.95 || lat < 22 || lon < 25 || lat > 32) c = mix(c, if (lat > 33) 0x9AA872 else 0xC8B090, 0.55f) // the neighbours, paler
+                // The neighbours fade away behind a dashed border.
+                val east = 34.22 + (31.32 - lat).coerceIn(0.0, 1.82) * 0.374
+                val out = max(max(25 - lon, 22 - lat), if (lat < 36) lon - east else 0.0)
+                if (out > 0) c = mix(c, 0xC8B090, (0.15f + out.toFloat() * 0.5f).coerceAtMost(0.6f))
+                if (lat > 32.2) c = mix(c, 0x9AA872, ((lat - 32.2) / 1.6).toFloat().coerceIn(0f, 0.7f))
+                val edge = min(min(if (lat in 22.0..31.7) abs(lon - 25) else 9.0, if (lon > 25) abs(lat - 22) else 9.0), if (lat in 29.5..31.32) abs(lon - east) else 9.0)
+                if (edge < 0.5 / sx && (x + y) / 3 % 2 == 0) c = mix(c, 0x6A4A34, 0.55f)
             }
             // A dark edge where land meets sea.
             base[i] = c

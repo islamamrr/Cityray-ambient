@@ -201,3 +201,24 @@ fun ferries(out: File) {
     strips(listOf(Close("day", r(10.5, 0)), Close("sunset", r(16.8, 300_000)), Close("night", r(21.0, 700_000, true)), Close("rain", r(14.0, 900_000, weather = Weather.RAIN)), Close("temple night", r(20.0, 1_250_000))), File(out, "ferry.png"), y0 = 0, y1 = 640, scale = 1, cols = 5)
     strips(listOf(Close("day", r(10.5, 0)), Close("sunset", r(16.8, 300_000)), Close("night", r(21.0, 700_000, true)), Close("temple night", r(20.0, 1_250_000))), File(out, "ferry2.png"), y0 = 270, y1 = 520, scale = 2, cols = 2)
 }
+
+/** Raw RGB frames of every world, a few seconds each, for `ffmpeg -f rawvideo -pix_fmt rgb24 -s 360x640 -r 15`. */
+fun clips(out: File) {
+    val b = 1_765_000_000_000L
+    val list = listOf<Triple<PixelWorld, Double, (PixelWorld) -> Unit>>(
+        Triple(RoadTripScene(360, 640).apply { landscapeOverride = RoadTripScene.OLD_CAIRO }, 16.9, {}), Triple(SeatWorld(360, 640).apply { land = RoadTripScene.COAST }, 16.4, { it.carSpeedKmh = 80f }),
+        Triple(FerryWorld(360, 640), 11.0, {}), Triple(FerryWorld(360, 640), 20.5, { it.musicPlaying = true }), Triple(RoofWorld(360, 640), 16.6, {}), Triple(CampWorld(360, 640), 21.0, { it.musicPlaying = true }),
+        Triple(ReefWorld(360, 640), 11.0, {}), Triple(MoonWorld(360, 640), 21.0, {}), Triple(MapWorld(360, 640).apply { tourKm = 900.0 }, 9.0, {}),
+        Triple(RoadTripScene(360, 640).apply { landscapeOverride = RoadTripScene.CITY; forceFestival = Festival.RAMADAN }, 18.6, {}),
+    )
+    java.io.BufferedOutputStream(File(out, "clips.rgb").outputStream(), 1 shl 20).use { o ->
+        val buf = ByteArray(360 * 640 * 3)
+        for ((k, c) in list.withIndex()) for (i in 0 until 75) {
+            val (world, hour, set) = c; set(world)
+            world.render(b + k * 97_000L + i * 66L, hour, 348, 2.0, 2, 2026, 12, 14)
+            if (i < 15) continue
+            for (q in world.pixels.indices) { val p = world.pixels[q]; buf[q * 3] = (p shr 16).toByte(); buf[q * 3 + 1] = (p shr 8).toByte(); buf[q * 3 + 2] = p.toByte() }
+            o.write(buf)
+        }
+    }
+}
