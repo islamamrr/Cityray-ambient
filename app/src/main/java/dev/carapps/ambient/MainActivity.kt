@@ -19,6 +19,7 @@ import dev.carapps.car.CarDecode
 import dev.carapps.car.ParkWatcher
 import dev.carapps.fog.Fog
 import dev.carapps.fog.PhoneGps
+import dev.carapps.fog.WebTrust
 import dev.carapps.ambient.scene.Px
 import dev.carapps.ambient.scene.Weather
 import kotlin.math.abs
@@ -59,6 +60,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        // Before anything goes online: weather, updates and the map can fail on a wrong clock otherwise.
+        WebTrust.install()
         prefs = getSharedPreferences("ambient", MODE_PRIVATE)
 
         ambient = AmbientView(this)

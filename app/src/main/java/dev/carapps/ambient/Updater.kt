@@ -196,7 +196,7 @@ class Updater(context: Context) {
         private fun plain(e: Exception) = when (e) {
             is java.net.UnknownHostException, is java.net.ConnectException -> "no internet"
             is java.net.SocketTimeoutException -> "the connection is too slow"
-            is javax.net.ssl.SSLException -> "no secure connection. Check the date on the car screen."
+            is javax.net.ssl.SSLException -> "no secure connection. Check the clock and time zone on the car screen."
             else -> e.message ?: e.javaClass.simpleName
         }
     }

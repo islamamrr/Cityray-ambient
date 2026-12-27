@@ -16,6 +16,7 @@ import java.util.Locale
 import java.util.TimeZone
 import javax.net.ssl.SSLException
 import kotlin.concurrent.thread
+import kotlin.math.abs
 
 /**
  * Finds out why the map isn't loading: tries the internet and one real map picture, step by
@@ -34,6 +35,7 @@ object MapCheck {
     fun run(context: Context, done: (Report) -> Unit): Boolean {
         if (running) return false
         running = true
+        WebTrust.install()
         val app = context.applicationContext
         thread(name = "map-check", isDaemon = true) {
             val r = try {
@@ -49,7 +51,16 @@ object MapCheck {
         return true
     }
 
+    /** The real time minus the screen's, from the last server that answered. */
+    @Volatile private var clockGap: Long? = null
+
+    private fun noteTime(h: HttpURLConnection) {
+        val date = h.date
+        if (date > 0) clockGap = date - System.currentTimeMillis()
+    }
+
     private fun check(c: Context): Report {
+        clockGap = null
         val network = network(c)
         val dns = step {
             "found, " + InetAddress.getAllByName(HOST).take(3).joinToString { it.hostAddress ?: "?" }
@@ -57,12 +68,18 @@ object MapCheck {
         val map = step { picture(c) }
         val other = step {
             val h = open("https://www.gstatic.com/generate_204", c)
-            try { "answers (${h.responseCode})" } finally { h.disconnect() }
+            try { "answers (${h.responseCode})".also { noteTime(h) } } finally { h.disconnect() }
         }
+        val now = System.currentTimeMillis()
+        val clock = ScreenClock.problem(clockGap?.let { now + it }, now,
+            TimeZone.getDefault().getOffset(now) / 3_600_000.0, Fog.lastFix?.longitude)
+        val clockWrong = abs(clockGap ?: 0L) > 10 * 60_000L
         val verdict = when {
+            map.ok && clockWrong -> "The map server works, but the screen's clock is wrong"
             map.ok -> "The map server works"
             !network.ok && !other.ok -> "The screen has no internet"
             !other.ok -> "Connected, but the internet doesn't answer"
+            map.error is SSLException && clockWrong -> "The screen's clock is wrong, which blocks the map"
             map.error is SSLException -> "The secure connection to the map server failed"
             !dns.ok -> "The map server's address can't be found"
             else -> "Internet works, but the map server refuses"
@@ -70,7 +87,8 @@ object MapCheck {
         val utc = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
         return Report(
             map.ok, verdict,
-            listOf(
+            listOfNotNull(
+                clock,
                 "Network: ${network.text}",
                 "Map server address: ${dns.text}",
                 "Map picture: ${map.text}",
@@ -99,6 +117,7 @@ object MapCheck {
         val h = open("https://$HOST/0/0/0.png", c)
         try {
             val code = h.responseCode
+            noteTime(h)
             if (code != 200) error("server answered $code ${h.responseMessage ?: ""}")
             val bytes = h.inputStream.use { it.readBytes() }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)

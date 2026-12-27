@@ -45,6 +45,9 @@ object News {
     }
 
     val releases = listOf(
+        Release(20, "2.2", "28 December 2026", RoadTripScene.CITY, listOf(
+            Stop("The map is back", "Streets show under the fog now, even when the screen's clock or time zone is wrong.", Show.Open("fog") { x, y, w, h, t -> fogMap(x, y, w, h, t) }),
+        )),
         Release(19, "2.1", "28 December 2026", RoadTripScene.OLD_CAIRO, listOf(
             Stop("Fog of War", "A dark map that clears only where you have driven. It records by itself; hold the screen to find it.", Show.Open("fog") { x, y, w, h, t -> fogMap(x, y, w, h, t) }),
         )),

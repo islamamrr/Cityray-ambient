@@ -1,6 +1,6 @@
 {
-  "versionCode": 19,
-  "versionName": "2.1",
-  "title": "Fog of War moves in",
-  "teaser": "A dark map that clears only where you have driven, now part of Sekka. It brings the roads you have already cleared."
+  "versionCode": 20,
+  "versionName": "2.2",
+  "title": "The map comes out of the dark",
+  "teaser": "The Fog of War map now loads even when the screen's clock or time zone is wrong."
 }

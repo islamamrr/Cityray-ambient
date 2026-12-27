@@ -51,14 +51,29 @@ done
 for i in 1 2 3; do adb emu geo fix 31.23546 30.04175 20 8 0 >/dev/null; sleep 2; done
 sleep 8
 shot sekkafog
+# The car's clock was hours behind, which makes the map server's stapled "still valid" note (OCSP) look
+# like it comes from the future. Put the clock just before that note was signed and check the map again.
+note() { echo | timeout 15 openssl s_client -connect "$1:443" -servername "$1" -status 2>/dev/null; }
+for host in tile.openstreetmap.org github.com release-assets.githubusercontent.com; do
+  echo "== note from $host"; note "$host" | grep -E "OCSP response:|OCSP Response Status|This Update|Next Update" || echo "nothing"
+done
+signed=$(note tile.openstreetmap.org | sed -n 's/^ *This Update: //p' | head -1)
+if [ -n "$signed" ]; then
+  adb shell settings put global auto_time 0
+  adb shell date -u "@$(( $(date -d "$signed" +%s) - 7200 ))"
+  adb shell input tap $((w * 7 / 10)) $((h - 92 * d / 160))
+  sleep 25
+  adb shell date -u
+  shot wrongclock
+fi
 adb logcat -d > smoke/logcat.txt
 # In the job log too, so a failure can be read without downloading anything.
-echo "== map log"; grep -iE "OsmDroid|FogRecorder|FogMap| Fog " smoke/logcat.txt | sort -u -k6 | tail -30
+echo "== map log"; grep -iE "OsmDroid|FogRecorder|FogMap|WebTrust| Fog " smoke/logcat.txt | sort -u -k6 | tail -30
 pip install -q pillow 2>/dev/null || pip install -q --break-system-packages pillow
 python3 - <<'PY'
 import base64, io, os
 from PIL import Image
-for f in ("driving", "parked", "mapcheck", "offline", "sekka", "sekkafog"):
+for f in ("driving", "parked", "mapcheck", "offline", "sekka", "sekkafog", "wrongclock"):
     if os.path.exists(f"smoke/{f}.png"):
         im = Image.open(f"smoke/{f}.png").convert("RGB")
         im.thumbnail((640, 1400))
@@ -73,3 +88,9 @@ grep -qE "Roads brought over from the separate app: [1-9]" smoke/logcat.txt || {
 adb shell pidof dev.carapps.fog || { echo "::error::Fog of War is not running"; exit 1; }
 grep -q "FogMap.*The map server works" smoke/logcat.txt || { echo "::error::Map check did not pass"; exit 1; }
 grep -q "FogMap.*The screen has no internet" smoke/logcat.txt || { echo "::error::Map check did not notice the missing internet"; exit 1; }
+if [ -n "$signed" ]; then
+  grep -q "WebTrust.*doesn't fit this clock" smoke/logcat.txt || { echo "::error::The wrong clock didn't reproduce the refused note"; exit 1; }
+  grep -q "FogMap.*The map server works, but the screen's clock is wrong" smoke/logcat.txt || { echo "::error::The map doesn't load with a wrong clock"; exit 1; }
+else
+  echo "::warning::The map server sent no note, so the wrong clock was not tested"
+fi
