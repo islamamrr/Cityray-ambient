@@ -22,6 +22,14 @@ object Spotter {
         Page("On the roof", listOf(
             s("pigeons", "The pigeons fly", "Before sunset, or tap the loft"), s("roofcat", "The roof cat", "Tap it"), s("tea", "Tea is served", "Tap the glass"), s("adhan", "Call to prayer", "From the roof, five times a day"),
         )),
+        Page("In Khan el-Khalili", listOf(
+            s("lamps", "Every colour at once", "Tap the lantern shop"), s("spices", "A cloud of cumin", "Tap the spices"), s("copper", "The coppersmith", "Tap his shop"), s("tarboosh", "The tarboosh maker", "Tap his shop"),
+            s("khangate", "The old gate", "Tap the arch"), s("khancat", "The street's owner", "Tap the black cat"), s("mint", "Tea with mint", "Tap a coffee table"),
+        )),
+        Page("On the train", listOf(
+            s("whistle", "Toot toot", "Tap the engine"), s("dovecote", "Pigeon towers", "Tap one by day"), s("waterwheel", "The water wheel", "On the canal, tap it"), s("buffalo", "Buffalo in the canal", "Tap them"),
+            s("wavers", "Somebody waves", "Tap the children on the bank"), s("race", "Racing the train", "Tap what's on the dirt road"), s("station", "All aboard", "Stop at a town"),
+        )),
         Page("On the Nile", listOf(
             s("captain", "The captain", "Tap the wheelhouse"), s("goat", "The ferry's goat", "Tap it"), s("felucca", "A greeting", "Tap a felucca"), s("egrets", "Egrets", "Tap their island"),
             s("kingfisher", "Kingfisher", "Watch it dive, by day"), s("fisherman", "Fishermen", "They beat the water"), s("philae", "Temple by lamplight", "On the bank, at night"),
@@ -59,13 +67,13 @@ object Spotter {
     /** The ones anybody can find on any day, given a little looking around. */
     private val easy = listOf(
         listOf("roofcat", "tea", "pigeons"), listOf("captain", "goat", "felucca", "egrets"), listOf("burner", "balloons", "canetrain"), listOf("bigwave", "qaitbay", "tram", "alextaxi", "corn", "corniche"),
-        listOf("home", "lander", "moonflag"), listOf("clownfish", "octopus", "eels"), listOf("campfire", "friends"), listOf("quack", "abducted"),
+        listOf("home", "lander", "moonflag"), listOf("clownfish", "octopus", "eels"), listOf("campfire", "friends"), listOf("lamps", "spices", "copper", "tarboosh", "khangate", "khancat", "mint"), listOf("whistle", "waterwheel", "buffalo", "race", "station"), listOf("quack", "abducted"),
     )
 
     /** Three things to find on [day] (days since 1970), each in a different world. */
     fun daily(day: Long): List<Sighting> {
         val d = (day % 100_000).toInt()
-        return easy.indices.sortedBy { Px.rnd(d * 8 + it, 1800) }.take(3).map { g -> of(easy[g][(Px.rnd(d * 8 + g, 1801) * easy[g].size).toInt()])!! }
+        return easy.indices.sortedBy { Px.rnd(d * 10 + it, 1800) }.take(3).map { g -> of(easy[g][(Px.rnd(d * 10 + g, 1801) * easy[g].size).toInt()])!! }
     }
     private val byKey = all.associateBy { it.key }
     fun of(key: String): Sighting? = byKey[key]

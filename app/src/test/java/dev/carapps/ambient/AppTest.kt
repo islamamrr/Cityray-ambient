@@ -64,7 +64,7 @@ class AppTest {
         touch(v, *(0..12).map { (240f + it * 12) to 1205f + (it % 2) * 12 }.toTypedArray()); println("wiped $wiped, dust ${v.carDust}"); assertTrue("rubbing cleans the car", wiped > 0)
         // Swiping passes over the worlds that are switched off.
         v.hiddenThemes = setOf(AmbientView.SEAT, AmbientView.ROOF); touch(v, 900f to 1500f, 700f to 1500f, 300f to 1500f)
-        assertTrue("swiped to ${v.themeIndex}", v.themeIndex == AmbientView.FERRY); shot(v, "dots")
+        assertTrue("swiped to ${v.themeIndex}", v.themeIndex == AmbientView.BAZAAR); shot(v, "dots")
         v.hiddenThemes = emptySet(); v.themeIndex = AmbientView.ROAD
         // Tap the clock: the day plays.
         touch(v, 540f to 450f, 540f to 450f); Thread.sleep(6000); shot(v, "daylapse")

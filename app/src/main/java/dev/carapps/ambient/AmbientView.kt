@@ -22,7 +22,9 @@ import dev.carapps.ambient.scene.Cargo
 import dev.carapps.ambient.scene.Festival
 import dev.carapps.ambient.scene.Arcade
 import dev.carapps.ambient.scene.BalloonWorld
+import dev.carapps.ambient.scene.BazaarWorld
 import dev.carapps.ambient.scene.CornicheWorld
+import dev.carapps.ambient.scene.TrainWorld
 import dev.carapps.ambient.scene.FerryWorld
 import dev.carapps.ambient.scene.HopGame
 import dev.carapps.ambient.scene.Look
@@ -228,6 +230,8 @@ class AmbientView(context: Context) : View(context) {
                 when (theme) {
                     ROAD -> RoadTripScene(sw, sh)
                     ROOF -> RoofWorld(sw, sh)
+                    BAZAAR -> BazaarWorld(sw, sh)
+                    TRAIN -> TrainWorld(sw, sh)
                     BALLOON -> BalloonWorld(sw, sh)
                     CORNICHE -> CornicheWorld(sw, sh)
                     CAMP -> CampWorld(sw, sh)
@@ -976,15 +980,17 @@ class AmbientView(context: Context) : View(context) {
         const val ROAD = 3
         const val SEAT = 4
         const val ROOF = 5
-        const val FERRY = 6
-        const val BALLOON = 7
-        const val CORNICHE = 8
-        const val CAMP = 9
-        const val REEF = 10
-        const val MOON = 11
-        const val MAP = 12
-        const val THEME_COUNT = 13
+        const val BAZAAR = 6
+        const val FERRY = 7
+        const val TRAIN = 8
+        const val BALLOON = 9
+        const val CORNICHE = 10
+        const val CAMP = 11
+        const val REEF = 12
+        const val MOON = 13
+        const val MAP = 14
+        const val THEME_COUNT = 15
         val GAME_NAMES = arrayOf("Hop the speed bumps", "Overtake from the driver's seat")
-        val THEME_NAMES = arrayOf("Minimal", "Gauge", "Aurora", "Road trip", "Driver's seat", "Cairo rooftop", "Nile ferry", "Balloon over Luxor", "Alexandria", "Desert camp", "Red Sea", "On the moon", "Map of Egypt")
+        val THEME_NAMES = arrayOf("Minimal", "Gauge", "Aurora", "Road trip", "Driver's seat", "Cairo rooftop", "Khan el-Khalili", "Nile ferry", "Delta train", "Balloon over Luxor", "Alexandria", "Desert camp", "Red Sea", "On the moon", "Map of Egypt")
     }
 }

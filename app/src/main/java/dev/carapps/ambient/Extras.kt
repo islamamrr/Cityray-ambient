@@ -70,11 +70,12 @@ class Extras(private val activity: Activity, private val prefs: SharedPreference
     private fun worldsFor(hour: Int): List<Int> = when {
         ambient.weather.rain > 0.3f -> listOf(AmbientView.SEAT, AmbientView.CORNICHE, AmbientView.ROAD)
         hour in 5..8 -> listOf(AmbientView.BALLOON, AmbientView.ROAD)
-        hour in 9..11 -> listOf(AmbientView.FERRY, AmbientView.ROAD)
+        hour in 9..11 -> listOf(AmbientView.TRAIN, AmbientView.FERRY)
         hour in 12..14 -> listOf(AmbientView.REEF, AmbientView.ROAD)
         hour in 15..16 -> listOf(AmbientView.CORNICHE, AmbientView.FERRY)
         hour in 17..19 -> listOf(AmbientView.ROOF, AmbientView.ROAD)
-        hour in 20..23 -> listOf(AmbientView.CAMP, AmbientView.SEAT)
+        hour in 20..21 -> listOf(AmbientView.BAZAAR, AmbientView.CAMP)
+        hour in 22..23 -> listOf(AmbientView.CAMP, AmbientView.SEAT)
         else -> listOf(AmbientView.MOON, AmbientView.CAMP)
     }
 
@@ -98,7 +99,7 @@ class Extras(private val activity: Activity, private val prefs: SharedPreference
 
     private fun setWorld(theme: Int) {
         ambient.themeIndex = theme
-        prefs.edit().putInt("theme", theme).apply()
+        prefs.edit().putInt("theme", theme).putString("theme_name", AmbientView.THEME_NAMES[theme]).apply()
     }
 
     // ---------- Driving ----------

@@ -165,7 +165,7 @@ fun maps(out: File) {
 /** Milliseconds per frame for every world, after warming up, and how long each takes to build. */
 fun speed() {
     val makers = listOf<Pair<String, () -> PixelWorld>>("road city" to { road(RoadTripScene.CITY) }, "road old cairo" to { road(RoadTripScene.OLD_CAIRO) }, "road canal" to { road(RoadTripScene.CANAL) }, "road delta" to { road(RoadTripScene.DELTA) },
-        "roof" to { RoofWorld(360, 640) }, "camp" to { CampWorld(360, 640) }, "reef" to { ReefWorld(360, 640) }, "moon" to { MoonWorld(360, 640) }, "map" to { MapWorld(360, 640) }, "seat" to { SeatWorld(360, 640) }, "ferry" to { FerryWorld(360, 640) }, "balloon" to { BalloonWorld(360, 640) }, "corniche" to { CornicheWorld(360, 640) })
+        "roof" to { RoofWorld(360, 640) }, "camp" to { CampWorld(360, 640) }, "reef" to { ReefWorld(360, 640) }, "moon" to { MoonWorld(360, 640) }, "map" to { MapWorld(360, 640) }, "seat" to { SeatWorld(360, 640) }, "ferry" to { FerryWorld(360, 640) }, "balloon" to { BalloonWorld(360, 640) }, "corniche" to { CornicheWorld(360, 640) }, "bazaar" to { BazaarWorld(360, 640) }, "train" to { TrainWorld(360, 640) })
     for ((n, mk) in makers) {
         val a = System.nanoTime(); val s = mk(); val b = System.nanoTime()
         val r = ArrayList<String>()
@@ -230,6 +230,22 @@ fun newer(out: File) {
     val sea = listOf(Close("day", r(CornicheWorld(360, 640), 11.0, 6_000)), Close("storm", r(CornicheWorld(360, 640), 14.0, 61_500, Weather.STORM) { it.windKmh = 45f }), Close("sunset", r(CornicheWorld(360, 640), 16.7, 122_000) { it.windKmh = 25f }), Close("night", r(CornicheWorld(360, 640), 20.0, 180_000)))
     strips(ball, File(out, "balloon.png"), y0 = 230, y1 = 640, scale = 1, cols = 4); strips(sea, File(out, "corniche.png"), y0 = 230, y1 = 640, scale = 1, cols = 4)
     strips(ball.take(1) + ball.takeLast(1), File(out, "balloon2.png"), y0 = 250, y1 = 500, scale = 2, cols = 2); strips(sea.take(2), File(out, "corniche2.png"), y0 = 280, y1 = 490, scale = 2, cols = 2)
+}
+
+fun bazaar(out: File) {
+    val b = 1_765_000_000_000L
+    fun r(hour: Double, at: Long, weather: Weather = Weather.CLEAR, then: (PixelWorld) -> Unit = {}) = run(BazaarWorld(360, 640), hour, epoch = b + at, weather = weather, frames = 24, setup = then)
+    val all = listOf(Close("noon", r(12.0, 6_000)), Close("dusk", r(17.0, 61_500)), Close("evening", r(20.5, 122_000)), Close("rain", r(21.0, 30_000, Weather.RAIN)), Close("early", r(7.0, 20_000)))
+    strips(all, File(out, "bazaar.png"), y0 = 190, y1 = 640, scale = 1, cols = 5); strips(all.take(1) + all[2], File(out, "bazaar2.png"), y0 = 240, y1 = 460, scale = 2, cols = 2)
+}
+
+fun train(out: File) {
+    val b = 1_765_000_000_000L
+    fun r(hour: Double, at: Long, weather: Weather = Weather.CLEAR, frames: Int = 24, then: (PixelWorld) -> Unit = {}) = run(TrainWorld(360, 640), hour, epoch = b + at, weather = weather, frames = frames, setup = then)
+    // The station and the crossing are found by starting where the timetable has them.
+    fun place(at: Double): Long { val now = (b % 604_800_000L) / 1000.0 * 30.0 % 30_000.0; return ((((at - now) % 30_000.0 + 30_000.0) % 30_000.0) / 30.0 * 1000).toLong() }
+    val all = listOf(Close("noon", r(12.0, place(700.0))), Close("dusk", r(16.8, place(5995.0))), Close("crossing", r(10.0, place(3000.0 + 1650))), Close("night", r(21.0, place(9100.0))), Close("morning", r(8.0, place(13_400.0))))
+    strips(all, File(out, "train.png"), y0 = 190, y1 = 640, scale = 1, cols = 5); strips(all.take(4), File(out, "train2.png"), y0 = 280, y1 = 500, scale = 2, cols = 2)
 }
 
 fun stickers(out: File) = strips(Sticker.entries.map { k -> Close(k.label, run(RoadTripScene(360, 640).apply { landscapeOverride = RoadTripScene.CITY }, 11.0, epoch = 1_765_000_000_000L) { it.sticker = k }) }, File(out, "stickers.png"), y0 = 380, y1 = 430, scale = 2, cols = 2)
