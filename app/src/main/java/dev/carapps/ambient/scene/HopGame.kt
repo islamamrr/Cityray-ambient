@@ -12,14 +12,13 @@ import kotlin.math.sin
  * makes it hop over speed bumps, potholes, sleeping cats and crates. Three knocks and it's over.
  * Only the wheels count, so near misses are misses.
  */
-class HopGame(w: Int, h: Int) : RoadTripScene(w, h) {
+class HopGame(w: Int, h: Int) : RoadTripScene(w, h), Arcade {
 
-    var score = 0; private set
+    override var score = 0; private set
     var lives = 3; private set
     var over = false; private set
-    var best = 0
-    /** Told the score when a run ends. */
-    var onOver: ((Int) -> Unit)? = null
+    override var best = 0
+    override var onOver: ((Int) -> Unit)? = null
 
     private class Thing(val kind: Int, val at: Double, var done: Boolean = false, var hit: Boolean = false)
     private val things = ArrayList<Thing>()
@@ -83,14 +82,14 @@ class HopGame(w: Int, h: Int) : RoadTripScene(w, h) {
     }
 
     /** Hop, or start over when the run has ended. */
-    fun press() {
+    override fun press(x: Float) {
         ready = false
         if (over) { if (t - overAt > 0.8) { over = false; lives = 3; score = 0; things.clear(); nextAt = dist + w + 40; count = 0 }; return }
         if (up <= 1.0) { up = 1.1; speedUp = JUMP }
     }
 
-    override fun tap(x: Float, y: Float) = press()
-    override fun swipe(dx: Float) = press()
+    override fun tap(x: Float, y: Float) = press(x)
+    override fun swipe(dx: Float) = press(0f)
 
     private companion object {
         const val GRAVITY = 262.0

@@ -20,11 +20,15 @@ import android.view.View
 import dev.carapps.ambient.scene.CampWorld
 import dev.carapps.ambient.scene.Cargo
 import dev.carapps.ambient.scene.Festival
+import dev.carapps.ambient.scene.Arcade
+import dev.carapps.ambient.scene.BalloonWorld
+import dev.carapps.ambient.scene.CornicheWorld
 import dev.carapps.ambient.scene.FerryWorld
 import dev.carapps.ambient.scene.HopGame
 import dev.carapps.ambient.scene.Look
 import dev.carapps.ambient.scene.MapWorld
 import dev.carapps.ambient.scene.MoonWorld
+import dev.carapps.ambient.scene.OvertakeGame
 import dev.carapps.ambient.scene.Passenger
 import dev.carapps.ambient.scene.PixelFont
 import dev.carapps.ambient.scene.PixelWorld
@@ -32,6 +36,7 @@ import dev.carapps.ambient.scene.ReefWorld
 import dev.carapps.ambient.scene.RoadTripScene
 import dev.carapps.ambient.scene.RoofWorld
 import dev.carapps.ambient.scene.SeatWorld
+import dev.carapps.ambient.scene.Sticker
 import dev.carapps.ambient.scene.Weather
 import java.util.Calendar
 import java.util.Locale
@@ -61,7 +66,7 @@ class AmbientView(context: Context) : View(context) {
         fun onSpotted(key: String)
         /** The car was rubbed: how much dust is left on it, 0..1. */
         fun onCarWiped(dust: Float)
-        fun onGameOver(score: Int)
+        fun onGameOver(kind: Int, score: Int)
     }
 
     private class Palette(
@@ -148,6 +153,7 @@ class AmbientView(context: Context) : View(context) {
     var look = Look.NORMAL
     var carPaint = 0
     var cargo = Cargo.NONE
+    var sticker = Sticker.NONE
     var passenger = Passenger.NONE
     var carDust = 0f
     /** The sign for a special day of your own today, or null. */
@@ -191,7 +197,7 @@ class AmbientView(context: Context) : View(context) {
     // time it is shown, off the main thread, and kept.
     private val worlds = arrayOfNulls<PixelWorld>(THEME_COUNT)
     private val building = BooleanArray(THEME_COUNT)
-    private var game: HopGame? = null
+    private var game: PixelWorld? = null // always an Arcade too
     private var sceneBitmap: Bitmap? = null
     private var sceneScale = 6
     private var sceneW = 0
@@ -210,6 +216,8 @@ class AmbientView(context: Context) : View(context) {
                 when (theme) {
                     ROAD -> RoadTripScene(sw, sh)
                     ROOF -> RoofWorld(sw, sh)
+                    BALLOON -> BalloonWorld(sw, sh)
+                    CORNICHE -> CornicheWorld(sw, sh)
                     CAMP -> CampWorld(sw, sh)
                     FERRY -> FerryWorld(sw, sh)
                     REEF -> ReefWorld(sw, sh)
@@ -238,13 +246,14 @@ class AmbientView(context: Context) : View(context) {
     /** Which landscape the road trip shows now, or -1. */
     fun currentLandscape(): Int = worlds[ROAD]?.currentLandscape() ?: -1
 
-    fun startGame(best: Int) {
+    /** Starts game [kind] (see [GAME_NAMES]). */
+    fun startGame(kind: Int, best: Int) {
         if (sceneW == 0) return
-        game = HopGame(sceneW, sceneH).also {
-            connect(it)
-            it.best = best
-            it.onOver = { sc -> listener?.onGameOver(sc) }
-        }
+        val g = if (kind == 1) OvertakeGame(sceneW, sceneH) else HopGame(sceneW, sceneH)
+        connect(g)
+        (g as Arcade).best = best
+        g.onOver = { sc -> listener?.onGameOver(kind, sc) }
+        game = g
         invalidate()
     }
 
@@ -550,6 +559,7 @@ class AmbientView(context: Context) : View(context) {
         sc.look = look
         sc.carPaint = carPaint
         sc.cargo = cargo
+        sc.sticker = sticker
         sc.passenger = passenger
         sc.carDust = carDust
         if (sc is RoadTripScene) {
@@ -619,7 +629,7 @@ class AmbientView(context: Context) : View(context) {
         val s = sceneScale
         // Each font pixel is a whole number of scene pixels, so the clock sits on the same grid.
         val block = max(1, Math.round(u * 0.03f / s)) * s
-        val g = game
+        val g = game as? Arcade
         val text = g?.score?.toString() ?: timeText(cal)
         val tw = PixelFont.width(text) * block
         val x0 = ((w - tw) / 2f / s).toInt() * s.toFloat()
@@ -904,7 +914,7 @@ class AmbientView(context: Context) : View(context) {
                 rubbing = false
                 postDelayed(longPress, 650L)
                 // In the game every moment counts, so it hops on the way down.
-                (sc as? HopGame)?.press()
+                (sc as? Arcade)?.press(x)
             }
             MotionEvent.ACTION_MOVE -> if (abs(e.x - downX) > slop || abs(e.y - downY) > slop) {
                 removeCallbacks(longPress)
@@ -954,11 +964,14 @@ class AmbientView(context: Context) : View(context) {
         const val SEAT = 4
         const val ROOF = 5
         const val FERRY = 6
-        const val CAMP = 7
-        const val REEF = 8
-        const val MOON = 9
-        const val MAP = 10
-        const val THEME_COUNT = 11
-        val THEME_NAMES = arrayOf("Minimal", "Gauge", "Aurora", "Road trip", "Driver's seat", "Cairo rooftop", "Nile ferry", "Desert camp", "Red Sea", "On the moon", "Map of Egypt")
+        const val BALLOON = 7
+        const val CORNICHE = 8
+        const val CAMP = 9
+        const val REEF = 10
+        const val MOON = 11
+        const val MAP = 12
+        const val THEME_COUNT = 13
+        val GAME_NAMES = arrayOf("Hop the speed bumps", "Overtake from the driver's seat")
+        val THEME_NAMES = arrayOf("Minimal", "Gauge", "Aurora", "Road trip", "Driver's seat", "Cairo rooftop", "Nile ferry", "Balloon over Luxor", "Alexandria", "Desert camp", "Red Sea", "On the moon", "Map of Egypt")
     }
 }

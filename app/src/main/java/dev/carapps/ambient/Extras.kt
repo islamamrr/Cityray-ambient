@@ -18,6 +18,7 @@ import dev.carapps.ambient.scene.PixelWorld
 import dev.carapps.ambient.scene.RoadTripScene
 import dev.carapps.ambient.scene.Seasons
 import dev.carapps.ambient.scene.Spotter
+import dev.carapps.ambient.scene.Sticker
 import dev.carapps.ambient.scene.Weather
 import dev.carapps.ambient.scene.autoCargo
 import java.time.LocalDate
@@ -45,6 +46,7 @@ class Extras(private val activity: Activity, private val prefs: SharedPreference
         ambient.look = Look.entries.getOrElse(prefs.getInt("look", 0)) { Look.NORMAL }
         ambient.carPaint = prefs.getInt("paint", 0)
         ambient.passenger = Passenger.entries.getOrElse(prefs.getInt("passenger", 0)) { Passenger.NONE }
+        ambient.sticker = Sticker.entries.getOrElse(prefs.getInt("sticker", 0)) { Sticker.NONE }
         val day = today()
         val mine = days().firstOrNull { it.month == day.monthValue && it.day == day.dayOfMonth }
         ambient.personalSign = mine?.sign()
@@ -112,9 +114,48 @@ class Extras(private val activity: Activity, private val prefs: SharedPreference
 
     fun spotted(key: String) {
         val s = Spotter.of(key) ?: return
+        val dailyDone = foundToday(s)
         if (prefs.contains("spot_$key")) return
         prefs.edit().putString("spot_$key", stampDate()).apply()
-        if (prefs.getBoolean("spot_notes", true)) ambient.flashMessage("New in the album: ${s.title}  (${found()} of ${Spotter.all.size})", 5000)
+        if (prefs.getBoolean("spot_notes", true)) if (!dailyDone) ambient.flashMessage("New in the album: ${s.title}  (${found()} of ${Spotter.all.size})", 5000)
+    }
+
+    // ---------- Three things a day ----------
+
+    private fun stars() = prefs.getInt("stars", 0)
+
+    /** Which of today's three have been found, as a set of keys. A new day starts empty. */
+    private fun dailyFound(): Set<String> =
+        if (prefs.getLong("daily_day", -1L) == today().toEpochDay()) prefs.getStringSet("daily_found", emptySet())!! else emptySet()
+
+    /** Ticks [s] off if it is one of today's three. True if that put a message on screen. */
+    private fun foundToday(s: Spotter.Sighting): Boolean {
+        val day = today().toEpochDay()
+        val three = Spotter.daily(day)
+        val had = dailyFound()
+        if (three.none { it.key == s.key } || s.key in had) return false
+        val now = had + s.key
+        prefs.edit().putLong("daily_day", day).putStringSet("daily_found", now).apply()
+        if (now.size < three.size) {
+            if (!prefs.getBoolean("spot_notes", true)) return false
+            ambient.flashMessage("${s.title}: ${now.size} of ${three.size} for today", 5000)
+            return true
+        }
+        val stars = stars() + 1
+        prefs.edit().putInt("stars", stars).apply()
+        val gift = Sticker.entries.firstOrNull { it.stars == stars }
+        ambient.flashMessage("All three found! ★ $stars" + if (gift != null) "  New sticker: ${gift.label}" else "", 7000)
+        return true
+    }
+
+    fun showDaily() {
+        val had = dailyFound()
+        val lines = Spotter.daily(today().toEpochDay()).joinToString("\n") { s ->
+            val page = Spotter.pages.first { p -> p.items.any { it.key == s.key } }.title
+            if (s.key in had) "★  ${s.title}" else "☆  ${s.title}   ($page: ${s.hint.replaceFirstChar { it.lowercase() }})"
+        }
+        val next = Sticker.entries.filter { it.stars > stars() }.minByOrNull { it.stars }
+        text("Three things to find today", lines + "\n\nStars so far: ${stars()}" + if (next != null) "\nNext sticker, ${next.label}, at ${next.stars}" else "") {}
     }
 
     private fun found() = Spotter.all.count { prefs.contains("spot_${it.key}") }
@@ -193,6 +234,7 @@ class Extras(private val activity: Activity, private val prefs: SharedPreference
             "Colour: ${Paints.names.getOrElse(ambient.carPaint) { Paints.names[0] }}",
             "On the roof: " + if (cargo < 0) "Goes with the season" else Cargo.entries[cargo].label,
             "Riding along: ${ambient.passenger.label}",
+            "Sticker: ${ambient.sticker.label}",
             "Gathers dust as I drive: " + if (dustOn) "On (${Math.round(prefs.getFloat("dust", 0f) * 100)}% dusty)" else "Off",
             "Wash it now",
         )
@@ -201,9 +243,19 @@ class Extras(private val activity: Activity, private val prefs: SharedPreference
                 0 -> choose("Colour", Paints.names.toList(), ambient.carPaint) { prefs.edit().putInt("paint", it).apply(); apply() }
                 1 -> choose("On the roof", listOf("Goes with the season") + Cargo.entries.map { it.label }, cargo + 1) { prefs.edit().putInt("cargo", it - 1).apply(); apply() }
                 2 -> choose("Riding along", Passenger.entries.map { it.label }, ambient.passenger.ordinal) { prefs.edit().putInt("passenger", it).apply(); apply() }
-                3 -> { prefs.edit().putBoolean("dust_on", !dustOn).apply(); apply(); showCar() }
-                4 -> { wiped(0f); apply(); toast("Clean. You can also rub the car with a finger.") }
+                3 -> chooseSticker()
+                4 -> { prefs.edit().putBoolean("dust_on", !dustOn).apply(); apply(); showCar() }
+                5 -> { wiped(0f); apply(); toast("Clean. You can also rub the car with a finger.") }
             }
+        }
+    }
+
+    private fun chooseSticker() {
+        val names = Sticker.entries.map { if (it.stars <= stars()) it.label else "${it.label}  (at ${it.stars} ★, you have ${stars()})" }
+        choose("Sticker", names, ambient.sticker.ordinal) {
+            val s = Sticker.entries[it]
+            if (s.stars > stars()) toast("Find the day's three things to earn a star.")
+            else { prefs.edit().putInt("sticker", it).apply(); apply() }
         }
     }
 
@@ -257,10 +309,14 @@ class Extras(private val activity: Activity, private val prefs: SharedPreference
 
     fun playGame() {
         if (!parked()) { toast("Only when the car is standing still."); return }
-        ambient.startGame(prefs.getInt("hop_best", 0))
+        list("Play a game", AmbientView.GAME_NAMES.mapIndexed { i, n -> "$n  (best ${prefs.getInt(bestKey(i), 0)})" }) { i ->
+            if (parked()) ambient.startGame(i, prefs.getInt(bestKey(i), 0)) else toast("Only when the car is standing still.")
+        }
     }
 
-    fun gameOver(score: Int) { if (score > prefs.getInt("hop_best", 0)) prefs.edit().putInt("hop_best", score).apply() }
+    private fun bestKey(kind: Int) = if (kind == 1) "overtake_best" else "hop_best"
+
+    fun gameOver(kind: Int, score: Int) { if (score > prefs.getInt(bestKey(kind), 0)) prefs.edit().putInt(bestKey(kind), score).apply() }
 
     // ---------- Show me ----------
 

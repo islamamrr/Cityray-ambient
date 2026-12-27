@@ -860,6 +860,7 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
         }
         drawCargo(left, top, carLight)
         sprite(Sprites.CAR, left, top, pal)
+        if (sticker != Sticker.NONE) for (r in Sprites.CAR.indices) { val line = Sprites.CAR[r]; for (i in line.indices) { val ch = line[i]; if (ch == 'W' || ch == 'w' || ch == 's') { val c = sticker.at(i, r, t); if (c != 0) put(left + i, top + r, mul(if (ch == 'W') c else mix(c, 0x000000, 0.12f), carLight)) } } }
         if (carDust > 0.04f) {
             // Road dust: thickest low down and behind the wheels, thin on the glass.
             val dustC = mul(0xB8976A, carLight)
@@ -1478,6 +1479,7 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
     /** Called with the new dustiness when the car is rubbed clean by hand. */
     var onCarWiped: ((Float) -> Unit)? = null
     var carPaint = 0
+    var sticker = Sticker.NONE
     var cargo = Cargo.NONE
     var passenger = Passenger.NONE
 

@@ -165,7 +165,7 @@ fun maps(out: File) {
 /** Milliseconds per frame for every world, after warming up, and how long each takes to build. */
 fun speed() {
     val makers = listOf<Pair<String, () -> PixelWorld>>("road city" to { road(RoadTripScene.CITY) }, "road old cairo" to { road(RoadTripScene.OLD_CAIRO) }, "road canal" to { road(RoadTripScene.CANAL) }, "road delta" to { road(RoadTripScene.DELTA) },
-        "roof" to { RoofWorld(360, 640) }, "camp" to { CampWorld(360, 640) }, "reef" to { ReefWorld(360, 640) }, "moon" to { MoonWorld(360, 640) }, "map" to { MapWorld(360, 640) }, "seat" to { SeatWorld(360, 640) }, "ferry" to { FerryWorld(360, 640) })
+        "roof" to { RoofWorld(360, 640) }, "camp" to { CampWorld(360, 640) }, "reef" to { ReefWorld(360, 640) }, "moon" to { MoonWorld(360, 640) }, "map" to { MapWorld(360, 640) }, "seat" to { SeatWorld(360, 640) }, "ferry" to { FerryWorld(360, 640) }, "balloon" to { BalloonWorld(360, 640) }, "corniche" to { CornicheWorld(360, 640) })
     for ((n, mk) in makers) {
         val a = System.nanoTime(); val s = mk(); val b = System.nanoTime()
         val r = ArrayList<String>()
@@ -177,7 +177,7 @@ fun speed() {
 fun games(out: File) {
     fun g(presses: List<Int>, frames: Int, land: Int, hour: Double) = HopGame(360, 640).also { s ->
         s.landscapeOverride = land
-        for (i in 0 until frames) { s.render(1_765_000_000_000L + i * 33L, hour, 350, 2.0, 2, 2026, 12, 14); if (i in presses) s.press() }
+        for (i in 0 until frames) { s.render(1_765_000_000_000L + i * 33L, hour, 350, 2.0, 2, 2026, 12, 14); if (i in presses) s.press(0f) }
     }
     strips(listOf(
         Close("hop", g(listOf(68), 82, RoadTripScene.CITY, 11.0)), Close("ouch", g(listOf(), 88, RoadTripScene.COAST, 16.5)),
@@ -221,4 +221,21 @@ fun clips(out: File) {
             o.write(buf)
         }
     }
+}
+
+fun newer(out: File) {
+    val b = 1_765_000_000_000L
+    fun r(world: PixelWorld, hour: Double, at: Long, weather: Weather = Weather.CLEAR, then: (PixelWorld) -> Unit = {}) = run(world, hour, epoch = b + at, weather = weather, frames = 24, setup = then)
+    val ball = listOf(Close("morning", r(BalloonWorld(360, 640), 8.0, 0)), Close("noon", r(BalloonWorld(360, 640), 12.0, 1_300_000)), Close("dusk", r(BalloonWorld(360, 640), 16.9, 2_000)), Close("night burn", r(BalloonWorld(360, 640), 19.5, 14_000) { it.musicPlaying = true }))
+    val sea = listOf(Close("day", r(CornicheWorld(360, 640), 11.0, 6_000)), Close("storm", r(CornicheWorld(360, 640), 14.0, 61_500, Weather.STORM) { it.windKmh = 45f }), Close("sunset", r(CornicheWorld(360, 640), 16.7, 122_000) { it.windKmh = 25f }), Close("night", r(CornicheWorld(360, 640), 20.0, 180_000)))
+    strips(ball, File(out, "balloon.png"), y0 = 230, y1 = 640, scale = 1, cols = 4); strips(sea, File(out, "corniche.png"), y0 = 230, y1 = 640, scale = 1, cols = 4)
+    strips(ball.take(1) + ball.takeLast(1), File(out, "balloon2.png"), y0 = 250, y1 = 500, scale = 2, cols = 2); strips(sea.take(2), File(out, "corniche2.png"), y0 = 280, y1 = 490, scale = 2, cols = 2)
+}
+
+fun stickers(out: File) = strips(Sticker.entries.map { k -> Close(k.label, run(RoadTripScene(360, 640).apply { landscapeOverride = RoadTripScene.CITY }, 11.0, epoch = 1_765_000_000_000L) { it.sticker = k }) }, File(out, "stickers.png"), y0 = 380, y1 = 430, scale = 2, cols = 2)
+
+fun overtaking(out: File) {
+    fun g(frames: Int, land: Int, hour: Double, turns: List<Pair<Int, Float>>) = OvertakeGame(360, 640).also { s -> s.land = land
+        for (i in 0 until frames) { s.render(1_765_000_000_000L + i * 33L, hour, 350, 2.0, 2, 2026, 12, 14); turns.forEach { (at, x) -> if (at == i) s.press(x) } } }
+    strips(listOf(Close("start", g(5, RoadTripScene.DELTA, 11.0, listOf())), Close("playing", g(85, RoadTripScene.DELTA, 11.0, listOf(6 to 300f))), Close("left", g(300, RoadTripScene.COAST, 16.6, listOf(6 to 300f, 290 to 20f))), Close("over", g(1200, RoadTripScene.CITY, 21.0, listOf(6 to 300f)))), File(out, "overtake.png"), y0 = 230, y1 = 460, scale = 1, cols = 4)
 }

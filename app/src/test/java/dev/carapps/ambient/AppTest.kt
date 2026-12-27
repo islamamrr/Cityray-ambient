@@ -44,7 +44,7 @@ class AppTest {
         v.listener = object : AmbientView.Listener {
             override fun onThemeChanged(theme: Int) {}; override fun onDimChanged(dimmed: Boolean) {}; override fun onPlayPause() { println("PLAYPAUSE") }
             override fun onNext() {}; override fun onPrevious() {}; override fun onRequestAccess() {}; override fun onOpenSettings() {}
-            override fun onSpotted(key: String) { seen += key }; override fun onCarWiped(dust: Float) { wiped++ }; override fun onGameOver(score: Int) { over = score }
+            override fun onSpotted(key: String) { seen += key }; override fun onCarWiped(dust: Float) { wiped++ }; override fun onGameOver(kind: Int, score: Int) { over = score }
         }
         val art = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { for (y in 0 until 64) for (x in 0 until 64) { val d = Math.hypot(x - 32.0, y - 40.0); setPixel(x, y, if (d < 14) 0xFFFFE0A0.toInt() else if (d < 20) 0xFFF08A50.toInt() else if (y > 44) 0xFF1E4A6A.toInt() else 0xFF7A3A6A.toInt()) } }
         v.setNowPlaying(NowPlaying(title = "Nour El Ein", artist = "Amr Diab", art = art, isPlaying = true, appLabel = "Music"), true)
@@ -68,7 +68,8 @@ class AppTest {
         v.show(AmbientView.Demo("Luxor", 60, java.time.LocalDateTime.of(2027, 8, 2, 13, 2).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), 1.0, Weather.CLEAR, landscape = 1, lat = 25.7, lon = 32.64)); ready(v); shot(v, "eclipse")
         v.show(AmbientView.Demo("Duck", 60, landscape = 1) { (it as RoadTripScene).summonEgg(11) }); ready(v); shot(v, "duck")
         v.look = Look.NEON; shot(v, "neon"); v.look = Look.NORMAL
-        v.startGame(3); repeat(400) { i -> v.draw(Canvas(Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888))); Thread.sleep(8); if (i % 90 == 0) touch(v, 500f to 900f, 500f to 900f); if (i == 200) shot(v, "game") }
+        v.startGame(1, 0); touch(v, 900f to 900f, 900f to 900f); repeat(200) { i -> v.draw(Canvas(Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888))); Thread.sleep(12); if (i == 150) shot(v, "overtake") }; v.stopGame()
+        v.startGame(0, 3); repeat(400) { i -> v.draw(Canvas(Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888))); Thread.sleep(8); if (i % 90 == 0) touch(v, 500f to 900f, 500f to 900f); if (i == 200) shot(v, "game") }
         println("over $over  seen $seen"); assertTrue("seen something", seen.isNotEmpty()); v.stopGame(); shot(v, "after")
     }
 

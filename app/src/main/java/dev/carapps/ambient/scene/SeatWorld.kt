@@ -14,7 +14,7 @@ import kotlin.math.sqrt
  * bends and climbs, and the dashboard shows the real speed. The wipers, indicators and
  * headlights are the car's own. Beads swing from the mirror and a duck rides on the dash.
  */
-class SeatWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.515f).toInt(), (h * 0.53f).toInt()) {
+open class SeatWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.515f).toInt(), (h * 0.53f).toInt()) {
 
     /** One of the [RoadTripScene] landscapes, or -1 to change every ten minutes. */
     var land = -1
@@ -23,6 +23,11 @@ class SeatWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.515f).toInt(), (h * 0.
     private val dash = (h * 0.645f).toInt()
     override fun isRoad(y: Float) = y > hor && y < dash
     override fun onCar(x: Float, y: Float) = false
+
+    /** Where we sit across the road: -1 the left edge, 0 the middle, 1 the right edge. */
+    protected var lane = 0.425
+    /** For a game: called before each frame is drawn. */
+    protected open fun beforeDraw() {}
 
     private var z0 = 0.0        // how far we have driven, in road lengths
     private var bend = 0.0
@@ -33,6 +38,7 @@ class SeatWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.515f).toInt(), (h * 0.
     private var here = 0
 
     override fun drawWorld() {
+        beforeDraw()
         here = if (land >= 0) land else ((rnd(floor(epoch / 600_000.0).toInt(), 1200) * RoadTripScene.LANDSCAPE_NAMES.size).toInt()).coerceAtMost(RoadTripScene.LANDSCAPE_NAMES.size - 1)
         z0 = dist / 30.0
         bend += ((sin(z0 * 0.021) + 0.6 * sin(z0 * 0.047 + 1)) - bend) * min(1.0, dt * 1.5)
@@ -94,7 +100,7 @@ class SeatWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.515f).toInt(), (h * 0.
     /** Depth of a screen row, and where the middle of the road is there. */
     private fun depth(y: Int) = 52.0 / (y - y0 + 0.6)
     // We drive on the right, so the middle of the road is to our left.
-    private fun centre(z: Double) = w * 0.5 + bend * z * z * 0.20 - 100 / z
+    private fun centre(z: Double) = w * 0.5 + bend * z * z * 0.20 - 235 * lane / z
 
     private fun drawRoadAhead() {
         val (g1, g2) = groundColor(here)
@@ -123,34 +129,38 @@ class SeatWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.515f).toInt(), (h * 0.
     private fun drawRoadsideAhead() {
         val step = 7.0
         val first = floor(z0 / step).toInt()
-        // Traffic keeps its own pace: slot by slot, coming towards us or being caught up with.
-        val slot = floor(t / 13).toInt(); val e = t - slot * 13.0
-        val oncoming = rnd(slot, 1210) < 0.75f; val oz = 42.0 - e * (5.5 + pace * 4)
-        val ahead = rnd(slot / 3, 1211) < 0.6f && pace > 0.05; val az = 11 + 7 * sin(t * 0.13)
         for (k in 11 downTo 0) {
             val id = first + k + 1; val z = (id * step - z0) / 3.0
             val zHigh = z + step / 6
-            if (oncoming && oz in (z - step / 6)..zHigh) drawCarAt(oz, 0.48, true, slot)
-            if (ahead && az in (z - step / 6)..zHigh) drawCarAt(az, 0.48, false, slot / 3)
+            drawTraffic(if (k == 0) 0.0 else z - step / 6, if (k == 11) 99.0 else zHigh)
             if (z < 0.7) continue
             for (side in intArrayOf(-1, 1)) { val r = rnd(id * 2 + side, 1212); if (r < 0.62f) drawThingAt(z, side * (1.35 + rnd(id, 1213) * 0.9 * (if (r < 0.3f) 1.0 else 0.25)), id * 2 + side, r) }
         }
     }
 
+    /** Draws the other cars whose distance is between [from] and [to]. */
+    protected open fun drawTraffic(from: Double, to: Double) {
+        // Traffic keeps its own pace: slot by slot, coming towards us or being caught up with.
+        val slot = floor(t / 13).toInt(); val e = t - slot * 13.0
+        val oz = 42.0 - e * (5.5 + pace * 4); val az = 11 + 7 * sin(t * 0.13)
+        if (oz in from..to && rnd(slot, 1210) < 0.75f) drawCarAt(oz, -0.48, true, slot)
+        if (az in from..to && rnd(slot / 3, 1211) < 0.6f && pace > 0.05) drawCarAt(az, 0.48, false, slot / 3)
+    }
+
     private fun ground(z: Double) = y0 + 52.0 / z
 
-    private fun drawThingAt(z: Double, lane: Double, id: Int, r: Float) {
-        val x = (centre(z) + lane * 235 / z).roundToInt(); val y = ground(z).roundToInt(); val s2 = 1.0 / z
+    private fun drawThingAt(z: Double, side: Double, id: Int, r: Float) {
+        val x = (centre(z) + side * 235 / z).roundToInt(); val y = ground(z).roundToInt(); val s2 = 1.0 / z
         if (x < -90 || x > w + 90 || y > dash + 60) return
         val far = ((z - 6) / 40).coerceIn(0.0, 0.5).toFloat()
         fun c(v: Int) = shade(v, far)
         when (here) {
             RoadTripScene.CITY, RoadTripScene.OLD_CAIRO -> if (r < 0.34f) {
                 // A street lamp leaning over the road.
-                val hh = (150 * s2).toInt(); val ww = max(1, (3 * s2).toInt()); rect(x, y - hh, x + ww - 1, y, c(0x5A5E68)); val dir = if (lane > 0) -1 else 1
+                val hh = (150 * s2).toInt(); val ww = max(1, (3 * s2).toInt()); rect(x, y - hh, x + ww - 1, y, c(0x5A5E68)); val dir = if (side > 0) -1 else 1
                 val arm = (30 * s2).toInt(); rect(min(x, x + dir * arm), y - hh, max(x, x + dir * arm), y - hh + ww / 2, c(0x5A5E68))
                 if (night > 0.3f) { val lx = x + dir * arm; val rr = (9 * s2).toFloat() + 1; disc(lx, y - hh + ww, rr, 0xFFE0A0, 0.9f); disc(lx, y - hh + ww, rr * 2.4f, 0xFFC870, 0.16f * night) }
-            } else { val bw = (60 * s2).toInt(); val bh = ((90 + rnd(id, 1214) * 120) * s2).toInt(); val wl = c(if (here == RoadTripScene.CITY) intArrayOf(0xB0A090, 0x9AA0A8, 0xC0A078)[Math.floorMod(id, 3)] else 0xC8A47C); val bx = if (lane > 0) x + (20 * s2).toInt() else x - (20 * s2).toInt() - bw; rect(bx, y - bh, bx + bw, y, wl); val g = max(2, (14 * s2).toInt()); for (yy in y - bh + g until y - g step g * 2) for (xx in bx + g / 2 until bx + bw - g / 2 step g + g / 2) rect(xx, yy, xx + g / 2, yy + g / 2, if (night > 0.3f && rnd(xx - bx + (yy - y) * 7, id) < 0.5f) 0xFFD890 else mix(wl, 0x203040, 0.45f)) }
+            } else { val bw = (60 * s2).toInt(); val bh = ((90 + rnd(id, 1214) * 120) * s2).toInt(); val wl = c(if (here == RoadTripScene.CITY) intArrayOf(0xB0A090, 0x9AA0A8, 0xC0A078)[Math.floorMod(id, 3)] else 0xC8A47C); val bx = if (side > 0) x + (20 * s2).toInt() else x - (20 * s2).toInt() - bw; rect(bx, y - bh, bx + bw, y, wl); val g = max(2, (14 * s2).toInt()); for (yy in y - bh + g until y - g step g * 2) for (xx in bx + g / 2 until bx + bw - g / 2 step g + g / 2) rect(xx, yy, xx + g / 2, yy + g / 2, if (night > 0.3f && rnd(xx - bx + (yy - y) * 7, id) < 0.5f) 0xFFD890 else mix(wl, 0x203040, 0.45f)) }
             RoadTripScene.DESERT, RoadTripScene.WHITE_DESERT -> if (r < 0.2f) { if (here == RoadTripScene.WHITE_DESERT) drawChalkRock(x, y, (60 * s2).toInt().coerceAtMost(90), id, far) else { val rr = (12 * s2).toFloat(); disc(x, y - rr.toInt() / 2, rr, c(0x9A8A4A)) } }
                 else if (r < 0.4f) { val ww = max(1, (3 * s2).toInt()); val hh = (120 * s2).toInt(); rect(x, y - hh, x + ww, y, c(0x6A5444)); rect(x - (16 * s2).toInt(), y - hh + ww * 3, x + (16 * s2).toInt(), y - hh + ww * 4, c(0x6A5444)) } else kmStone(x, y, s2, far)
             else -> if (r < 0.42f) { if (here == RoadTripScene.HILLS) { val hh = (90 * s2).toInt(); rect(x - (3 * s2).toInt(), y - hh / 5, x + (3 * s2).toInt(), y, c(0x5A4030)); for (k in 0..hh) { val hw = ((hh - k) * 0.30 + (k % max(2, hh / 4)) * 0.12).toInt(); rect(x - hw, y - hh / 6 - k, x + hw, y - hh / 6 - k, c(if (k % max(2, hh / 4) < 2) 0x2A5A3A else 0x3A7A4A)) } } else bigPalm(x, y, s2, far, id) }
@@ -167,9 +177,9 @@ class SeatWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.515f).toInt(), (h * 0.
         for (f in -4..4) for (k in 0..len.toInt()) { val u = k / len; val px = tx + (sin(f * 0.42) * k * 1.0).roundToInt(); val py = ty + (-kotlin.math.cos(f * 0.42) * k * 0.55 + u * u * len * 0.85 + sin(t * 1.2 + f) * u * 1.5).roundToInt(); for (q in 0..max(1, (5 * s2 * (1 - u * 0.5)).toInt())) put(px, py + q, shade(if (q == 0) 0x6AAA4E else 0x3E7E3C, far)) }
     }
 
-    private fun drawCarAt(z: Double, lane: Double, towards: Boolean, id: Int) {
+    protected fun drawCarAt(z: Double, lane: Double, towards: Boolean, id: Int) {
         if (z < 0.75) return
-        val x = (centre(z) + (if (towards) -lane else lane) * 235 / z).roundToInt(); val y = ground(z).roundToInt(); val s2 = 1.0 / z
+        val x = (centre(z) + lane * 235 / z).roundToInt(); val y = ground(z).roundToInt(); val s2 = 1.0 / z
         if (y > dash + 50) return
         val kind = (rnd(id, 1220) * 3).toInt(); val far = ((z - 6) / 40).coerceIn(0.0, 0.5).toFloat()
         val hw = ((if (kind == 1) 34 else 32) * s2).toInt(); val hh = ((if (kind == 1) 62 else 44) * s2).toInt()
@@ -296,7 +306,7 @@ class SeatWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.515f).toInt(), (h * 0.
             }
             rect(hx - 3, hy + 2, hx + 3, hy + 5, pale); rect(hx - 1, hy + 2, hx + 1, hy + 3, if (dog) 0x201818 else c(0xE08080))
             if (dog && (t % 9) < 6) rect(hx, hy + 6, hx + 1, hy + 8, c(0xF07888))
-            hits.add(Hit(FX_DUCK, cx - 13, by - 30, cx + 13, by)); val q = latestFx(FX_DUCK); if (q != null && t - q.start < 1.8) bubble(cx, by - 42, if (passenger == Passenger.DOG) "WOOF" else "MEOW")
+            hits.add(Hit(FX_DUCK, cx - 13, by - 30, cx + 13, by)); val q = latestFx(FX_DUCK); if (q != null && t - q.start < 1.8) { bubble(cx, by - 42, if (passenger == Passenger.DOG) "WOOF" else "MEOW"); spot("quack") }
         }
     }
 

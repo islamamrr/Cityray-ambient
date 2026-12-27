@@ -22,6 +22,42 @@ enum class Passenger(val label: String) {
     DUCK("A rubber duck on the dashboard"),
 }
 
+/** Drawn on the paint. The ones with [stars] come with finding that many of the day's three things. */
+enum class Sticker(val label: String, val stars: Int = 0) {
+    NONE("None"),
+    STRIPE("Racing stripe"),
+    FLAG("Red, white and black"),
+    CHECKER("Checkers"),
+    HEARTS("Hearts"),
+    FLOWERS("Flowers", 1),
+    WAVES("Waves", 3),
+    PYRAMIDS("Pyramids", 5),
+    FLAMES("Flames", 8),
+    STARRY("Starry night", 12);
+
+    /** The colour at column [x], row [y] of the car sprite, or 0 for bare paint. [t] in seconds. */
+    fun at(x: Int, y: Int, t: Double): Int {
+        fun picture(rows: Array<String>, x0: Int, y0: Int) = rows.getOrNull(y - y0)?.getOrNull(x - x0) ?: '.'
+        return when (this) {
+            NONE -> 0
+            STRIPE -> if (y == 8 || y == 9) 0xD8342E else if (y == 10) 0x28407A else 0
+            FLAG -> if (x in 26..45) (if (y in 7..8) 0xCE2B37 else if (y in 9..10) 0xF8F8F4 else if (y in 11..12) 0x202024 else 0) else 0
+            CHECKER -> if (y in 9..12) (if ((x / 2 + y / 2) % 2 == 0) 0x1E1E26 else 0xF8D040) else 0
+            HEARTS -> if (picture(HEART, 24 + (x - 24) / 9 * 9, 8) == '#' && x in 24..49) 0xF04A6E else 0
+            FLOWERS -> { val c = picture(FLOWER, 23 + (x - 23) / 7 * 7, 7 + ((x - 23) / 7) % 2 * 2); if (x !in 23..50 || c == '.') 0 else if (c == 'o') 0xFFD84A else intArrayOf(0xF06A9A, 0x5AA8E8, 0xF08A3C, 0xB07AE0)[(x - 23) / 7 % 4] }
+            WAVES -> { val s = kotlin.math.sin(x * 0.55); if (y >= 10 + s * 1.3) (if (y < 11 + s * 1.3) 0xF4FBFF else 0x2E86C0) else 0 }
+            PYRAMIDS -> { val a = kotlin.math.abs(x - 30); val b = kotlin.math.abs(x - 42); if (y in 7..12 && (a <= y - 7 || y >= 9 && b <= y - 9)) (if (a <= y - 7 && x > 30 || a > y - 7 && x > 42) 0xC08A40 else 0xF0C468) else if ((x - 49) * (x - 49) + (y - 8) * (y - 8) <= 3) 0xF08A3C else 0 }
+            FLAMES -> { val reach = 58 - (y - 6) * 2 - (if (y % 3 == 0) 0 else if (y % 3 == 1) 9 else 4); if (y < 8 || x < reach - 8 && x < 40 - y) 0 else if (x > reach + 4) 0xF8D040 else if (x > reach - 8) 0xF07A28 else 0 }
+            STARRY -> { val r = Px.rnd(x * 13 + y * 97, 1600); if (r < 0.10f) (if (kotlin.math.sin(t * 2 + r * 400) > -0.3) 0xFFF4C0 else 0x8A90C8) else if ((x - 38) * (x - 38) + (y - 8) * (y - 8) in 0..4 && x < 39) 0xFFE890 else 0x26305E }
+        }
+    }
+
+    private companion object {
+        val HEART = arrayOf("##.##", "#####", ".###.", "..#..")
+        val FLOWER = arrayOf(".#.", "#o#", ".#.")
+    }
+}
+
 /** Paints for the car. The first is the real one. */
 object Paints {
     val names = arrayOf("White (yours)", "Nile blue", "Desert sand", "Bougainvillea", "Mint", "Taxi black and white", "Sunset orange", "Graphite")

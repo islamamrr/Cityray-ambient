@@ -117,7 +117,7 @@ class MainActivity : Activity() {
             override fun onOpenSettings() = showSettings()
             override fun onSpotted(key: String) = extras.spotted(key)
             override fun onCarWiped(dust: Float) = extras.wiped(dust)
-            override fun onGameOver(score: Int) = extras.gameOver(score)
+            override fun onGameOver(kind: Int, score: Int) = extras.gameOver(kind, score)
         }
 
         if (!prefs.getBoolean("hinted3", false)) {
@@ -404,10 +404,11 @@ class MainActivity : Activity() {
         "Worlds and looks" to extras::showWorlds,
         "My car" to extras::showCar,
         "Grand tour of Egypt" to extras::showTour,
+        "Three things to find today" to extras::showDaily,
         "Spotter's album" to extras::showAlbum,
         "Special days" to extras::showDays,
         "Show me…" to extras::showMe,
-        "Play: hop the speed bumps" to extras::playGame,
+        "Play a game" to extras::playGame,
         "Weather" to ::showWeather,
         "Prayer times" to ::showPrayers,
         "Places" to ::showPlaces,
