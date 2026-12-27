@@ -27,6 +27,7 @@ class MediaWatcher(
     private val sessions = context.getSystemService(MediaSessionManager::class.java)
     private val component = ComponentName(context, MediaListenerService::class.java)
     private val handler = Handler(Looper.getMainLooper())
+    private val artLoader = ArtLoader(context) { refresh() }
     private var controllers: List<MediaController> = emptyList()
     private var current: MediaController? = null
     private var listening = false
@@ -125,9 +126,15 @@ class MediaWatcher(
             onChange(null)
             return
         }
-        val art = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+        // Like the player app: a link to the full-size cover wins (Spotify often sends only a
+        // link), and the small bitmap from the session shows while it loads.
+        val artUri = md.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
+            ?: md.getString(MediaMetadata.METADATA_KEY_ART_URI)
+            ?: md.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
+        val bitmap = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        val art = artLoader.get(artUri) ?: bitmap
         val label = try {
             val pm = context.packageManager
             pm.getApplicationLabel(pm.getApplicationInfo(c.packageName, 0)).toString()
