@@ -24,6 +24,17 @@ dump parked
 xy=$(grep -oE 'text="Map check"[^>]*bounds="[^"]*"' smoke/parked.xml | grep -oE '[0-9]+' | tail -4 | tr '\n' ' ')
 if [ -n "$xy" ]; then set -- $xy; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 20; shot mapcheck; dump mapcheck; fi
 adb logcat -d > smoke/logcat.txt
+# In the job log too, so a failure can be read without downloading anything.
+for f in smoke/parked.xml smoke/mapcheck.xml; do
+  echo "== $f"; grep -oE ' text="[^"]+"' "$f" 2>/dev/null
+done
+echo "== map log"; grep -iE "OsmDroid|FogRecorder| Fog " smoke/logcat.txt | sort -u -k6 | tail -30
+if command -v convert >/dev/null; then
+  for f in driving parked mapcheck; do
+    [ -f "smoke/$f.png" ] || continue
+    echo "PICTURE $f $(convert "smoke/$f.png" -resize 540x -quality 60 jpg:- | base64 -w0)"
+  done
+fi
 grep -n -A40 "FATAL EXCEPTION" smoke/logcat.txt && { echo "::error::Fog of War crashed"; exit 1; }
 adb shell pidof dev.carapps.fog || { echo "::error::Fog of War is not running"; exit 1; }
 grep -q "The map server works" smoke/mapcheck.xml || { echo "::error::Map check did not pass"; exit 1; }
