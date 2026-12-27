@@ -17,7 +17,9 @@ for i in $(seq 0 45); do
   sleep 1
 done
 shot driving
-sleep 12
+# Stand still, so the parked buttons come back.
+for i in 1 2 3; do adb emu geo fix 31.23546 30.0401 20 8 0 >/dev/null; sleep 2; done
+sleep 6
 shot parked
 # "Map check" is the fourth of the five buttons: 56 dp above the bottom edge, 72 dp tall.
 read -r w h <<<"$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')"
@@ -25,6 +27,14 @@ d=$(adb shell wm density | grep -oE '[0-9]+' | tail -1)
 adb shell input tap $((w * 7 / 10)) $((h - 92 * d / 160))
 sleep 20
 shot mapcheck
+adb shell input keyevent KEYCODE_BACK
+# No internet, somewhere the map hasn't been loaded yet: the card should say so.
+adb shell svc wifi disable; adb shell svc data disable; sleep 3
+for i in $(seq 0 9); do
+  adb emu geo fix "$(awk "BEGIN{print 31.3300+$i*0.00012}")" 30.0900 20 8 24 >/dev/null; sleep 1
+done
+sleep 45
+shot offline
 adb logcat -d > smoke/logcat.txt
 # In the job log too, so a failure can be read without downloading anything.
 echo "== map log"; grep -iE "OsmDroid|FogRecorder|FogMap| Fog " smoke/logcat.txt | sort -u -k6 | tail -30
@@ -32,7 +42,7 @@ pip install -q pillow 2>/dev/null || pip install -q --break-system-packages pill
 python3 - <<'PY'
 import base64, io, os
 from PIL import Image
-for f in ("driving", "parked", "mapcheck"):
+for f in ("driving", "parked", "mapcheck", "offline"):
     if os.path.exists(f"smoke/{f}.png"):
         im = Image.open(f"smoke/{f}.png").convert("RGB")
         im.thumbnail((640, 1400))
@@ -43,3 +53,4 @@ PY
 grep -n -A40 "FATAL EXCEPTION" smoke/logcat.txt && { echo "::error::Fog of War crashed"; exit 1; }
 adb shell pidof dev.carapps.fog || { echo "::error::Fog of War is not running"; exit 1; }
 grep -q "FogMap.*The map server works" smoke/logcat.txt || { echo "::error::Map check did not pass"; exit 1; }
+grep -q "FogMap.*The screen has no internet" smoke/logcat.txt || { echo "::error::Map check did not notice the missing internet"; exit 1; }
