@@ -70,6 +70,10 @@ class FogStore {
     var version = 0
         private set
 
+    /** Changes when buckets are replaced wholesale, because their own versions then start over. */
+    var generation = 0
+        private set
+
     var cellCount = 0L
         private set
 
@@ -137,10 +141,18 @@ class FogStore {
         return added
     }
 
+    /** Adds everything revealed in [other] to this one. */
+    fun merge(other: FogStore) {
+        for (b in other.buckets()) for (row in 0 until SIZE) for (col in 0 until SIZE) {
+            if (b.isSet(col, row)) reveal((b.bx shl SHIFT) + col, (b.by shl SHIFT) + row)
+        }
+    }
+
     fun clear() {
         buckets.clear()
         cellCount = 0
         version++
+        generation++
     }
 
     private var areaVersion = -1
@@ -268,6 +280,7 @@ class FogStore {
         buckets.putAll(fresh)
         cellCount = cells
         version++
+        generation++
     }
 
     /** Writes to a temporary file and then swaps it in, so a power cut never leaves half a file. */

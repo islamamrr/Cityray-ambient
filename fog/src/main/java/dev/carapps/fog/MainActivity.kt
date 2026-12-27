@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -52,6 +53,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var controls: LinearLayout
     private lateinit var chip: TextView
+    private lateinit var mapNote: TextView
     private lateinit var recordButton: TextView
     private val main = Handler(Looper.getMainLooper())
     private var following = true
@@ -100,8 +102,9 @@ class MainActivity : Activity() {
             setMinZoomLevel(3.0)
             setMaxZoomLevel(19.0)
             overlayManager.tilesOverlay.setColorFilter(NIGHT)
-            overlayManager.tilesOverlay.setLoadingBackgroundColor(Color.rgb(16, 20, 30))
-            overlayManager.tilesOverlay.setLoadingLineColor(Color.rgb(28, 34, 48))
+            // These go through the night filter too, so light here is dark on screen.
+            overlayManager.tilesOverlay.setLoadingBackgroundColor(Color.WHITE)
+            overlayManager.tilesOverlay.setLoadingLineColor(Color.rgb(235, 235, 235))
             overlays.add(FogOverlay(Fog.store))
             overlays.add(CarOverlay(dp))
             addMapListener(DelayedMapListener(object : MapListener {
@@ -128,6 +131,12 @@ class MainActivity : Activity() {
         card.addView(area)
         card.addView(detail)
         card.addView(status)
+        mapNote = text("", 18f, CarOverlay.AMBER, bold = true).apply {
+            setPadding(0, px(8), 0, 0)
+            visibility = View.GONE
+        }
+        card.addView(mapNote)
+        card.setOnClickListener { if (Fog.mode == Fog.Mode.PARKED) openMapCheck() }
         root.addView(card, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP).apply {
             setMargins(px(24), px(24), px(24), 0)
         })
@@ -141,6 +150,7 @@ class MainActivity : Activity() {
         controls.addView(button("Show all") { showAll() })
         recordButton = button("") { toggleRecording() }
         controls.addView(recordButton)
+        controls.addView(button("Map check") { openMapCheck() })
         controls.addView(button("Reset", danger = true) { confirmReset() })
         root.addView(controls, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM).apply {
             setMargins(px(16), 0, px(16), px(56))
@@ -211,12 +221,60 @@ class MainActivity : Activity() {
             chip.background = rounded(if (fresh) CarOverlay.AMBER else Color.argb(215, 22, 26, 38), 40f)
         }
         recordButton.text = if (Fog.recording) "Recording ●" else "Recording off"
+        watchTiles()
         map.invalidate()
     }
 
+    // ---- Is the map loading? ------------------------------------------------------------
+
+    private var missingSince = 0L
+    private var lastCheckAt = 0L
+
+    /** When map pictures stay missing for a while, finds out why and says so on the card. */
+    private fun watchTiles() {
+        val now = SystemClock.elapsedRealtime()
+        if (map.overlayManager.tilesOverlay.tileStates.notFound == 0) {
+            missingSince = 0L
+            mapNote.visibility = View.GONE
+            return
+        }
+        if (missingSince == 0L) missingSince = now
+        if (now - missingSince < 8_000 || (lastCheckAt != 0L && now - lastCheckAt < 60_000)) return
+        lastCheckAt = now
+        MapCheck.run(this) { r ->
+            if (missingSince == 0L || isDestroyed) return@run
+            mapNote.text = if (r.ok) "Map is loading…" else "No map: " + r.verdict.replaceFirstChar { it.lowercase() }
+            mapNote.visibility = View.VISIBLE
+        }
+    }
+
+    private fun openMapCheck() {
+        val d = AlertDialog.Builder(this)
+            .setTitle("Checking the map…")
+            .setMessage("This takes up to a minute.")
+            .setPositiveButton("Close", null)
+            .show()
+        dialog = d
+        fun start() {
+            if (!d.isShowing) return
+            val started = MapCheck.run(this) { r ->
+                if (!d.isShowing) return@run
+                val t = map.overlayManager.tilesOverlay.tileStates
+                d.setTitle(r.verdict)
+                d.setMessage(
+                    r.details + "\n\nMap pieces on screen: ${t.total}, loaded ${t.upToDate + t.expired}, " +
+                        "stretched ${t.scaled}, missing ${t.notFound}\n\nApp: $packageName " +
+                        packageManager.getPackageInfo(packageName, 0).versionName
+                )
+            }
+            // The card's own check may be running; wait for it to finish.
+            if (!started) main.postDelayed({ start() }, 1000)
+        }
+        start()
+    }
+
     private fun statusLine(): String {
-        val bits = ArrayList<String>()
-        bits += when {
+        return when {
             !Settings.recording(this) -> "Recording off"
             Fog.hasFreshFix -> if (Fog.lastFix?.provider == PhoneLink.PROVIDER) "Recording from your phone" else "Recording"
             else -> when (Fog.phone?.state) {
@@ -227,11 +285,6 @@ class MainActivity : Activity() {
                 else -> "Waiting for the Ambient GPS app on your phone…"
             }
         }
-        if (Fog.carConnected) {
-            bits += "Gear " + Fog.gear.name.replace("UNKNOWN", "?")
-            Fog.carSpeedKmh?.let { bits += String.format(Locale.US, "%.0f km/h", it) }
-        }
-        return bits.joinToString("  ·  ")
     }
 
     private fun applyMode(m: Fog.Mode) {

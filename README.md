@@ -78,14 +78,16 @@ A map of the world under thick fog. The fog lifts only along the roads the car h
 - **Parked (gear P):** a normal map. Pan, zoom, **Follow me**, **Show all** (zoom to everything you've explored), turn recording on or off, and **Reset** (asks first).
 - **Driving (any other gear, or moving):** the map follows the car and ignores touches, the buttons disappear, and one big chip says **NEW GROUND** (amber) while you're lifting fog or **Known road** when you aren't. Nothing to read or tap.
 - **Records in the background** with a quiet notification, so it keeps working while navigation or music is on screen.
-- **Car data:** gear (CONFIRMED) decides parked vs driving; the car's speed (0x100100, OBSERVED) decides when to reveal, so GPS drift while standing still can't paint blobs. On a phone it falls back to GPS speed.
+- **Car data:** gear (CONFIRMED) decides parked vs driving. GPS speed decides when to reveal, so drift while standing still can't paint blobs. No speed is shown.
+- **Map check:** a button (parked) that tests the internet and the map server and says what failed, made to be photographed. When map pictures stay missing, the top card says why by itself.
+- **Modules:** `fog` is the map as a library; `fogapp` is the separate app around it.
 - It only reads car data.
 
 GitHub Actions uploads it as the **FogOfWar-apk** artifact.
 
 ### Maps and offline
 
-The base map is OpenStreetMap's standard map, darkened in the app and loaded through osmdroid. It needs no API key. Every tile it downloads is kept in the app's storage (up to about 700 MB), so anywhere you've already looked at shows with no signal. Somewhere you've never viewed shows as a dark grid until there's internet; the fog and your revealed roads still draw on top, and recording never needs internet.
+The base map is OpenStreetMap's standard map, darkened in the app and loaded through osmdroid. It needs no API key. Every tile it downloads is kept in the app's storage (up to about 700 MB), so anywhere you've already looked at shows with no signal. Somewhere you've never viewed shows as a dark background until there's internet; the fog and your revealed roads still draw on top, and recording never needs internet.
 
 ### Your location stays on the head unit
 

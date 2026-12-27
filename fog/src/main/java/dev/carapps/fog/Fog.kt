@@ -71,10 +71,9 @@ object Fog {
     val carSpeedKmh: Float? get() = car?.speedKmh
     val carConnected: Boolean get() = car?.connected == true
 
-    /** Speed from the car if it answers, else from GPS while the fix is fresh. km/h. */
-    val speedKmh: Float?
-        get() = carSpeedKmh ?: lastFix?.takeIf { it.hasSpeed() && SystemClock.elapsedRealtime() - lastFixAt < 5000 }
-            ?.let { it.speed * 3.6f }
+    /** GPS speed while the fix is fresh, in km/h. Only used to tell moving from standing. */
+    private val gpsSpeedKmh: Float?
+        get() = lastFix?.takeIf { it.hasSpeed() && SystemClock.elapsedRealtime() - lastFixAt < 5000 }?.let { it.speed * 3.6f }
 
     /**
      * Driving whenever any gear but Park is engaged, or the car (or GPS, on a phone) says
@@ -84,9 +83,8 @@ object Fog {
         get() {
             val g = gear
             if (g != CarDecode.Gear.UNKNOWN && g != CarDecode.Gear.P) return Mode.DRIVING
-            val v = speedKmh ?: 0f
-            val limit = if (carSpeedKmh != null) CarWatch.MOVING_KMH else 10f
-            return if (v > limit) Mode.DRIVING else Mode.PARKED
+            val moving = (carSpeedKmh ?: 0f) > CarWatch.MOVING_KMH || (gpsSpeedKmh ?: 0f) > 10f
+            return if (moving) Mode.DRIVING else Mode.PARKED
         }
 
     val onNewGround: Boolean get() = SystemClock.elapsedRealtime() - newGroundAt < NEW_GROUND_MS
@@ -99,6 +97,11 @@ object Fog {
             // Keep a damaged file aside instead of overwriting it on the next save.
             Log.w(TAG, "fog.bin could not be read; kept as fog.bin.damaged")
             f.renameTo(File(f.parentFile, "fog.bin.damaged"))
+        }
+        Handover.take(context)?.let {
+            store.merge(it)
+            dirty = true
+            if (save()) Settings.setHandedOver(context)
         }
         car = CarWatch(context.applicationContext) { onCarChange() }
         main.postDelayed(autosave, SAVE_EVERY_MS)
@@ -170,11 +173,12 @@ object Fog {
 
     /**
      * Only reveal while really moving, so GPS drift while parked can't paint a blob around
-     * the car. The car's own speed decides when we have it; otherwise GPS speed or distance.
+     * the car. GPS speed decides, because the car's speed reading isn't reliable; the car's
+     * and the distance covered are only used when the position comes without a speed.
      */
     private fun isMoving(loc: Location, prev: Location?, sincePrevMs: Long): Boolean {
+        if (loc.hasSpeed()) return loc.speed > 1f
         carSpeedKmh?.let { return it > 2f }
-        if (loc.hasSpeed()) return loc.speed > 1.5f
         return prev != null && sincePrevMs < 10_000 && prev.distanceTo(loc) > 15f
     }
 
@@ -192,14 +196,17 @@ object Fog {
         changed()
     }
 
-    fun save() {
-        val f = file ?: return
-        if (!dirty) return
-        try {
+    /** True when everything revealed is safely in the file. */
+    fun save(): Boolean {
+        val f = file ?: return false
+        if (!dirty) return true
+        return try {
             store.save(f)
             dirty = false
+            true
         } catch (e: Exception) {
             Log.w(TAG, "Saving fog failed", e)
+            false
         }
     }
 

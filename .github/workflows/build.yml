@@ -62,7 +62,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: FogOfWar-apk
-          path: fog/build/outputs/apk/debug/*.apk
+          path: fogapp/build/outputs/apk/debug/*.apk
 
       - uses: actions/upload-artifact@v4
         with:

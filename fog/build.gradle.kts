@@ -1,33 +1,15 @@
 plugins {
-    id("com.android.application")
+    id("com.android.library")
     id("org.jetbrains.kotlin.android")
 }
 
+// The Fog of War map, as a library: used by :fogapp on its own and by the Ambient app.
 android {
     namespace = "dev.carapps.fog"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "dev.carapps.fog"
         minSdk = 26
-        targetSdk = 30
-        versionCode = 3
-        versionName = "0.3"
-    }
-
-    signingConfigs {
-        getByName("debug") {
-            storeFile = rootProject.file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
-    }
-
-    buildTypes {
-        getByName("debug") {
-            signingConfig = signingConfigs.getByName("debug")
-        }
     }
 
     compileOptions {

@@ -24,16 +24,20 @@ import kotlin.random.Random
 /**
  * Draws the fog: a dark, cloudy layer over the whole map with the revealed cells cut out.
  *
- * Each bucket of 64 x 64 cells becomes a small alpha mask that is stretched over the bucket's
- * place on screen with smoothing, which gives the cut-outs soft edges. Zoomed out, smaller
- * masks built with "any cell revealed" pooling keep thin roads visible instead of fading out.
+ * Each bucket of 64 x 64 cells becomes an alpha mask that is stretched over the bucket's place
+ * on screen. Close up that is a [RoadMask], with smooth curves and soft edges. Zoomed out,
+ * small masks built with "any cell revealed" pooling keep thin roads visible.
  */
 class FogOverlay(private val store: FogStore) : Overlay() {
 
     private class Masks(var version: Int) {
         val levels = arrayOfNulls<Bitmap>(LEVELS)
+        var smooth: Bitmap? = null
+        var smoothVersion = -1
     }
 
+    private var generation = store.generation
+    private var smoothCount = 0
     private val masks = HashMap<Long, Masks>()
     private val clouds = cloudShader()
     private val cloudMatrix = Matrix()
@@ -48,6 +52,10 @@ class FogOverlay(private val store: FogStore) : Overlay() {
 
     override fun draw(c: Canvas, map: MapView, shadow: Boolean) {
         if (shadow) return
+        if (generation != store.generation) {
+            generation = store.generation
+            clearMasks()
+        }
         val pj = map.projection
         c.getClipBounds(bounds)
         if (bounds.isEmpty) bounds.set(0, 0, map.width, map.height)
@@ -96,10 +104,10 @@ class FogOverlay(private val store: FogStore) : Overlay() {
         }
         c.restoreToCount(layer)
 
-        if (masks.size > MAX_CACHED) masks.clear()
+        if (masks.size > MAX_CACHED || smoothCount > MAX_SMOOTH) clearMasks()
     }
 
-    /** The smallest pooled mask that still has at least one texel per screen pixel. */
+    /** Close up a smooth mask, else the smallest pooled one that still has a texel per screen pixel. */
     private fun mask(b: FogStore.Bucket, screenPx: Double): Bitmap {
         val k = FogStore.key(b.bx, b.by)
         val m = masks.getOrPut(k) { Masks(b.version) }
@@ -108,9 +116,20 @@ class FogOverlay(private val store: FogStore) : Overlay() {
             m.levels.fill(null)
             m.version = b.version
         }
+        if (screenPx > SMOOTH_ABOVE_PX) return smooth(b, m)
         var level = 0
         while (level < LEVELS - 1 && (FogStore.SIZE shr (level + 1)) >= screenPx) level++
         return m.levels[level] ?: build(b, level).also { m.levels[level] = it }
+    }
+
+    private fun smooth(b: FogStore.Bucket, m: Masks): Bitmap {
+        // Its edge depends on the neighbours too. Versions only grow, so their sum shows any change.
+        var v = 0
+        for (dy in -1..1) for (dx in -1..1) v += store.bucket(b.bx + dx, b.by + dy)?.version ?: 0
+        m.smooth?.let { if (m.smoothVersion == v) return it }
+        if (m.smooth == null) smoothCount++
+        m.smooth?.recycle()
+        return bitmap(RoadMask.build(store, b), RoadMask.SIDE).also { m.smooth = it; m.smoothVersion = v }
     }
 
     private fun build(b: FogStore.Bucket, level: Int): Bitmap {
@@ -126,6 +145,10 @@ class FogOverlay(private val store: FogStore) : Overlay() {
                 if ((bits ushr col) and 1L == 1L) bytes[r * side + col / step] = 0xFF.toByte()
             }
         }
+        return bitmap(bytes, side)
+    }
+
+    private fun bitmap(bytes: ByteArray, side: Int): Bitmap {
         val bmp = Bitmap.createBitmap(side, side, Bitmap.Config.ALPHA_8)
         // ALPHA_8 rows may be padded; copy row by row if so.
         if (bmp.rowBytes == side) {
@@ -139,15 +162,26 @@ class FogOverlay(private val store: FogStore) : Overlay() {
     }
 
     override fun onDetach(mapView: MapView?) {
-        masks.values.forEach { m -> m.levels.forEach { it?.recycle() } }
-        masks.clear()
+        clearMasks()
         super.onDetach(mapView)
+    }
+
+    private fun clearMasks() {
+        masks.values.forEach { m ->
+            m.levels.forEach { it?.recycle() }
+            m.smooth?.recycle()
+        }
+        masks.clear()
+        smoothCount = 0
     }
 
     companion object {
         /** 64, 32, 16, 8 and 4 texels per bucket. */
         private const val LEVELS = 5
         private const val MAX_CACHED = 6000
+        /** Smooth masks are 64 KB each. Above this bucket size on screen the cells would show. */
+        private const val MAX_SMOOTH = 400
+        private const val SMOOTH_ABOVE_PX = 90.0
         private const val CLOUD = 256
 
         /** Deep blue-grey, almost opaque: you can just make out that there is a world under it. */

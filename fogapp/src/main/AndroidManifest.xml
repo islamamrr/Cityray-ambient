@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- No backups: the drive history is personal and should never leave the head unit. -->
+    <application
+        android:label="Fog of War"
+        android:icon="@drawable/ic_launcher"
+        android:allowBackup="false"
+        android:fullBackupContent="false">
+
+        <!-- The screen comes from :fog; this app adds its launcher icon. -->
+        <activity
+            android:name="dev.carapps.fog.MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Hands the cleared roads to the Ambient app when Fog of War moves there. Nobody else gets them. -->
+        <provider
+            android:name=".HandoverProvider"
+            android:authorities="dev.carapps.fog.handover"
+            android:exported="true" />
+    </application>
+</manifest>

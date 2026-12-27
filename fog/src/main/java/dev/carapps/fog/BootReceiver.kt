@@ -27,6 +27,10 @@ object Settings {
     fun recording(c: Context): Boolean = prefs(c).getBoolean("recording", true)
     fun setRecording(c: Context, on: Boolean) = prefs(c).edit().putBoolean("recording", on).apply()
 
+    /** True once the separate app's roads have been brought over. */
+    fun handedOver(c: Context): Boolean = prefs(c).getBoolean("handed_over", false)
+    fun setHandedOver(c: Context) = prefs(c).edit().putBoolean("handed_over", true).apply()
+
     /** Last map view: lat, lon, zoom. Null before the first save. */
     fun camera(c: Context): DoubleArray? {
         val p = prefs(c)
