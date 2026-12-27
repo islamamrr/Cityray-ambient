@@ -46,7 +46,7 @@ object News {
 
     val releases = listOf(
         Release(18, "2.0", "27 December 2026", RoadTripScene.NILE, listOf(
-            Stop("Updates by themselves", "New versions now come over the internet. Hold the screen, then tap Check for updates.", Show.Open("updates") { x, y, w, h, t -> parcel(x, y, w, h, t) }),
+            Stop("It updates itself", "New versions now come over the internet. Hold the screen, then tap Check for updates.", Show.Open("updates") { x, y, w, h, t -> parcel(x, y, w, h, t) }),
             Stop("Extra! Extra!", "The paper boy rides this road, and he throws well.", Show.Landscape(RoadTripScene.NILE), secret = "paperboy", hint = "Somebody cycles along this very road with the news. Catch him."),
         )),
         Release(17, "1.1", "27 December 2026", RoadTripScene.OLD_CAIRO, listOf(

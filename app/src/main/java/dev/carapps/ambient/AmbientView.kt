@@ -707,7 +707,7 @@ class AmbientView(context: Context) : View(context) {
         clockHit.setEmpty()
         fun line(text: String, y: Float, size: Float, face: Typeface, color: Int, lines: Int): Float {
             newsPaint.typeface = face; newsPaint.textSize = u * size; newsPaint.color = color
-            if (lines == 1) { val wide = newsPaint.measureText(text); if (wide > w * 0.84f) newsPaint.textSize *= w * 0.84f / wide }
+            if (lines == 1) { val wide = newsPaint.measureText(text); if (wide > w * 0.8f) newsPaint.textSize *= w * 0.8f / wide }
             newsPaint.setShadowLayer(u * 0.006f, 0f, u * 0.003f, 0xCC101428.toInt())
             val l = StaticLayout.Builder.obtain(text, 0, text.length, newsPaint, (w * 0.84f).toInt() + 1)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER).setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED).setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END).setLineSpacing(0f, 1.08f).build()
