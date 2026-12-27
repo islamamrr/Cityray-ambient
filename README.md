@@ -85,7 +85,7 @@ GitHub Actions uploads it as the **FogOfWar-apk** artifact.
 
 ### Maps and offline
 
-The base map is CARTO's dark "Dark Matter" style of OpenStreetMap, loaded through osmdroid. Every tile it downloads is kept in the app's storage (up to about 700 MB) and reused for a month, so anywhere you've already looked at shows with no signal. Somewhere you've never viewed shows as a dark grid until there's internet; the fog and your revealed roads still draw on top, and recording never needs internet.
+The base map is OpenStreetMap's standard map, darkened in the app and loaded through osmdroid. It needs no API key. Every tile it downloads is kept in the app's storage (up to about 700 MB), so anywhere you've already looked at shows with no signal. Somewhere you've never viewed shows as a dark grid until there's internet; the fog and your revealed roads still draw on top, and recording never needs internet.
 
 ### Your location stays on the head unit
 

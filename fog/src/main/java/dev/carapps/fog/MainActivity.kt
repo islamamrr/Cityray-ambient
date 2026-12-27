@@ -6,6 +6,7 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -28,6 +29,7 @@ import org.osmdroid.events.DelayedMapListener
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
+import org.osmdroid.tileprovider.tilesource.TileSourcePolicy
 import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
@@ -73,7 +75,8 @@ class MainActivity : Activity() {
 
     /**
      * osmdroid keeps every tile it downloads in a cache in the app's own storage, so places
-     * you've looked at once still show with no signal. Tiles are refreshed at most monthly.
+     * you've looked at once still show with no signal. How long a tile counts as fresh comes
+     * from the map server, as its usage policy asks.
      */
     private fun setupTiles() {
         val cfg = Configuration.getInstance()
@@ -83,12 +86,11 @@ class MainActivity : Activity() {
         cfg.setOsmdroidTileCache(File(noBackupFilesDir, "osmdroid/tiles"))
         cfg.setTileFileSystemCacheMaxBytes(700L * 1024 * 1024)
         cfg.setTileFileSystemCacheTrimBytes(500L * 1024 * 1024)
-        cfg.setExpirationOverrideDuration(30L * 24 * 3600 * 1000)
     }
 
     private fun buildUi(): View {
         map = MapView(this).apply {
-            setTileSource(DARK_TILES)
+            setTileSource(OSM_TILES)
             setTilesScaledToDpi(true)
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
@@ -97,6 +99,7 @@ class MainActivity : Activity() {
             setScrollableAreaLimitLatitude(85.0, -85.0, 0)
             setMinZoomLevel(3.0)
             setMaxZoomLevel(19.0)
+            overlayManager.tilesOverlay.setColorFilter(NIGHT)
             overlayManager.tilesOverlay.setLoadingBackgroundColor(Color.rgb(16, 20, 30))
             overlayManager.tilesOverlay.setLoadingLineColor(Color.rgb(28, 34, 48))
             overlays.add(FogOverlay(Fog.store))
@@ -153,7 +156,7 @@ class MainActivity : Activity() {
             setMargins(0, 0, 0, px(60))
         })
 
-        root.addView(text("© OpenStreetMap contributors © CARTO", 12f, Color.argb(170, 200, 205, 215)).apply {
+        root.addView(text("© OpenStreetMap contributors", 12f, Color.argb(170, 200, 205, 215)).apply {
             setPadding(px(10), px(4), px(10), px(6))
         }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
         return root
@@ -410,18 +413,34 @@ class MainActivity : Activity() {
         }
 
         /**
-         * CARTO's "Dark Matter" tiles: OpenStreetMap data in a dark style that suits a car at
-         * night and makes the fog read clearly. Free for non-commercial use with attribution.
+         * OpenStreetMap's own tiles. They need no API key (CARTO's started to in September 2026),
+         * but their policy asks for a clear app name, no bulk downloads and visible attribution:
+         * https://operations.osmfoundation.org/policies/tiles/
          */
-        val DARK_TILES = XYTileSource(
-            "CartoDarkMatter", 0, 19, 256, ".png",
-            arrayOf(
-                "https://a.basemaps.cartocdn.com/dark_all/",
-                "https://b.basemaps.cartocdn.com/dark_all/",
-                "https://c.basemaps.cartocdn.com/dark_all/",
-                "https://d.basemaps.cartocdn.com/dark_all/",
+        val OSM_TILES = XYTileSource(
+            "OpenStreetMap", 0, 19, 256, ".png",
+            arrayOf("https://tile.openstreetmap.org/"),
+            "© OpenStreetMap contributors",
+            TileSourcePolicy(
+                2,
+                TileSourcePolicy.FLAG_NO_BULK or TileSourcePolicy.FLAG_NO_PREVENTIVE or
+                    TileSourcePolicy.FLAG_USER_AGENT_MEANINGFUL or TileSourcePolicy.FLAG_USER_AGENT_NORMALIZED,
             ),
-            "© OpenStreetMap contributors © CARTO",
         )
+
+        /** Turns the light map dark: flips brightness but keeps hues, so water stays blue. */
+        val NIGHT = nightFilter(chroma = 0.8f, contrast = 1.15f)
+
+        private fun nightFilter(chroma: Float, contrast: Float): ColorMatrixColorFilter {
+            val luma = floatArrayOf(0.30f, 0.59f, 0.11f)
+            val lift = floatArrayOf(12f, 15f, 24f)
+            val m = FloatArray(20)
+            for (row in 0..2) {
+                for (col in 0..2) m[row * 5 + col] = (if (row == col) chroma else 0f) - (chroma + contrast) * luma[col]
+                m[row * 5 + 4] = 255f * contrast + lift[row]
+            }
+            m[18] = 1f
+            return ColorMatrixColorFilter(m)
+        }
     }
 }
