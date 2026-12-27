@@ -355,11 +355,10 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
     protected val sights = ArrayList<Sight>()
     private var askedSight = ""
     private var askedAt = -99.0
-    private fun asked(name: String) = askedSight == name && t - askedAt in 0.0..6.0
+    protected fun asked(name: String) = askedSight == name && t - askedAt in 0.0..6.0
 
     /** The planets and constellations that are really up, where they really are along the sky. */
     private fun drawRealSky() {
-        sights.clear()
         val visible = (night - 0.35f) / 0.65f * (1f - cover) * (1f - weather.dust) * (1f - weather.fog)
         if (visible < 0.05f) return
         val noon = (sunrise + sunset) / 2
@@ -779,11 +778,11 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
 
         // Shadow on the road, shrinking when the car is lifted.
         val shadowW = (32 - lift * 0.6).toInt().coerceAtLeast(10)
-        for (dx in -shadowW..shadowW) blend(left + 33 + dx, wheelBottom + 1, 0x000000, 0.35f)
+        if (castsShadow) for (dx in -shadowW..shadowW) blend(left + 33 + dx, wheelBottom + 1, 0x000000, 0.35f)
 
         // Headlights at night, and a flash when tapped.
         val flash = hop != null && t - hop.start < 0.8 && ((t - hop.start) * 6).toInt() % 2 == 0
-        val beamsOn = lowBeam ?: (night > 0.35f || weather.fog > 0f)
+        val beamsOn = lowBeam ?: (moves && (night > 0.35f || weather.fog > 0f))
         if (beamsOn || highBeam || flash) {
             val hy = top + Sprites.CAR_HEAD_Y + 1
             val dark = max(max(night, weather.fog * 0.6f), if (lowBeam == true) 0.35f else 0f)
@@ -1244,6 +1243,127 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
         }
     }
 
+    // ---------- Props more than one world uses ----------
+
+    /** Wind-carved chalk: mushrooms, fins and the famous chicken. [size] is its height. */
+    protected fun drawChalkRock(x: Int, baseY: Int, size: Int, seed: Int, haze: Float) {
+        val lit = shade(0xFFFCF2, haze); val body = shade(0xEFE6D4, haze); val dark = shade(0xA89C94, haze)
+        val sunLeft = sunX < x
+        val kind = (rnd(seed, 257) * 3).toInt()
+        for (k in 0..size) {
+            val f = k / size.toFloat()
+            var hw = when (kind) {
+                0 -> if (f < 0.5f) 0.16f + 0.16f * (0.5f - f) else 0.2f + 0.42f * sin(((f - 0.5f) / 0.5f * PI).coerceIn(0.0, PI)).toFloat()
+                1 -> 0.42f * (1 - f * 0.75f) + 0.05f * sin(f * 12.0).toFloat()
+                else -> if (f < 0.35f) 0.2f else if (f < 0.75f) 0.42f else 0.16f
+            } * size
+            if (hw < 1f) hw = 1f
+            val shift = if (kind == 2 && f >= 0.75f) (size * 0.22f).toInt() else 0
+            for (dx in -hw.toInt()..hw.toInt()) {
+                val side = dx / hw
+                val c = when {
+                    (if (sunLeft) side < -0.3f else side > 0.3f) && night < 0.6f -> lit
+                    (if (sunLeft) side > 0.45f else side < -0.45f) -> dark
+                    k % 4 == 0 -> mix(body, dark, 0.25f)
+                    else -> body
+                }
+                put(x + dx + shift, baseY - k, c)
+            }
+        }
+        for (dx in -size / 2..size / 2) blend(x + dx + 2, baseY + 1, 0x000000, 0.12f)
+    }
+
+    protected fun drawFanous(x: Int, y: Int, size: Int) {
+        // A tin and coloured-glass lantern: ring, dome, waisted body, foot.
+        val gold = shade(0xC8923A, 0.05f)
+        val glass = intArrayOf(0xE8483E, 0x3AA87A, 0x3A88D0, 0xFFB030)
+        val on = night > 0.3f
+        val flick = 0.85f + 0.15f * sin(t * 7 + x).toFloat()
+        if (on) for (dy in -size..size) for (dx in -size..size) { val d = sqrt((dx * dx + dy * dy).toDouble()); if (d < size) blend(x + dx, y - size / 2 + dy, 0xFFC860, (0.22 * night * (1 - d / size)).toFloat() * flick) }
+        for (k in 0..size) {
+            val f = k / size.toFloat()
+            val hw = (size * (when { f < 0.12f -> 0.3f; f < 0.6f -> 0.26f + 0.16f * (f - 0.12f); f < 0.68f -> 0.36f; else -> 0.34f * (1 - (f - 0.68f) / 0.34f) })).roundToInt()
+            for (dx in -hw..hw) {
+                val c = when {
+                    f < 0.12f || f in 0.6f..0.68f || dx == -hw || dx == hw || dx == 0 -> gold
+                    f > 0.68f -> gold
+                    else -> { val g = glass[Math.floorMod((dx + 9) / 2 + k / 3, 4)]; if (on) mix(g, 0xFFF0B0, 0.35f * flick) else shade(g, 0.05f) }
+                }
+                put(x + dx, y - k, c)
+            }
+        }
+        put(x, y - size - 1, gold); put(x - 1, y - size - 2, gold); put(x + 1, y - size - 2, gold); put(x, y - size - 3, gold)
+    }
+
+    protected fun drawBanner(x: Int, baseY: Int, text: String, plateCol: Int, inkCol: Int) {
+        val tw = TinyFont.width(text)
+        val post = shade(0x6A5644, 0.05f)
+        for (k in 1..26) { put(x, baseY - k, post); put(x + tw + 6, baseY - k, post) }
+        val c = shade(plateCol, 0.05f)
+        for (dx in 1..tw + 5) {
+            val sag = (sin(dx / (tw + 6.0) * PI) * 1.6 + sin(t * 1.8 + dx * 0.15) * 0.6).roundToInt()
+            for (dy in 0..8) put(x + dx, baseY - 26 + dy + sag, if (dy == 0 || dy == 8) mix(c, 0xFFFFFF, 0.3f) else c)
+        }
+        val ink = if (night > 0.35f) inkCol else shade(inkCol, 0.03f)
+        TinyFont.draw(this, text, x + 4, baseY - 23 + 1, ink)
+    }
+
+    protected fun drawPalm(x: Int, baseY: Int, hgt: Int, haze: Float, seed: Int, scale: Double) {
+        val trunk = shade(0x6E5038, haze)
+        val trunkLit = shade(0x8A6A48, haze)
+        val leaf = shade(0x3F7A3A, haze)
+        val leafLit = shade(0x5E9A48, haze)
+        val lean = if (rnd(seed, 60) < 0.5f) -1 else 1
+        var tx = x
+        for (k in 0 until hgt) {
+            if (k == hgt / 2 || k == hgt * 3 / 4 || k == hgt * 7 / 8) tx += lean
+            put(tx, baseY - k, if (k % 3 == 0) trunkLit else trunk)
+            if (hgt > 20) put(tx + 1, baseY - k, trunk)
+        }
+        val ty = baseY - hgt
+        // Fronds: arcs drooping out, swaying a little with the wind.
+        val sway = sin(t * (0.6 + windKmh * 0.03) + seed) * (0.6 + windKmh * 0.02)
+        val len = (7 * scale + hgt * 0.15).toInt()
+        for (f in 0 until 7) {
+            val ang = -PI / 2 + (f - 3) * 0.55 + sway * 0.15
+            var fx = tx.toDouble()
+            var fy = ty.toDouble()
+            for (k in 0 until len) {
+                fx += cos(ang)
+                fy += sin(ang) + k * 0.16
+                put(fx.roundToInt(), fy.roundToInt(), if (f < 3 && night < 0.6f) leafLit else leaf)
+            }
+        }
+        put(tx, ty, shade(0x5A3E28, haze))
+    }
+
+    protected fun drawSheep(x: Int, y: Int, n: Int, seed: Int) {
+        for (i in 0 until n) {
+            val sx = x + i * 11; val hop = if (sin(t * 2.4 + i * 1.7 + seed) > 0.93) 2 else 0
+            val wool = shade(if ((seed + i) % 4 == 0) 0x6A5A50 else 0xF2ECDE, 0.05f); val face = shade(0x3A3230, 0.05f)
+            rect(sx, y - 5 - hop, sx + 6, y - 2 - hop, wool); rect(sx + 1, y - 6 - hop, sx + 5, y - 6 - hop, wool)
+            put(sx + 1, y - 1 - hop, face); put(sx + 5, y - 1 - hop, face); put(sx + 1, y - hop, face); put(sx + 5, y - hop, face)
+            rect(sx + 7, y - 6 - hop, sx + 8, y - 4 - hop, face); put(sx + 6, y - 6 - hop, face)
+        }
+        if (sin(t * 0.7 + seed) > 0.93) bubble(x + 10, y - 16, "BAAA")
+    }
+
+    protected fun drawLitTree(x: Int, y: Int, seed: Int) {
+        val cols = intArrayOf(0xFF6060, 0x60FF90, 0xFFD060, 0x60B0FF)
+        rect(x - 1, y - 2, x, y, shade(0x5A4030, 0.05f))
+        for (k in 0..21) {
+            val hw = (k % 7) / 2 + k / 4 + 1
+            for (dx in -hw..hw) {
+                var c = shade(if (dx < 0) 0x2E6A3E else 0x245434, 0.05f)
+                val h2 = rnd(dx * 17 + k * 5, seed)
+                if (h2 < 0.16f) { val on = Math.floorMod((t * 1.4).toInt() + dx + k, 3) != 0; c = if (on) cols[(dx + k * 3) and 3] else mix(c, cols[(dx + k * 3) and 3], 0.4f) }
+                put(x + dx, y - 24 + k, c)
+            }
+        }
+        put(x, y - 25, 0xFFE880); put(x, y - 26, 0xFFE880); put(x - 1, y - 25, 0xFFE880); put(x + 1, y - 25, 0xFFE880); put(x, y - 27, 0xFFE880)
+        if (night > 0.3f) for (dy in -4..4) for (dx in -4..4) if (dx * dx + dy * dy < 18) blend(x + dx, y - 25 + dy, 0xFFE880, 0.18f * night)
+    }
+
     // =====================================================================
     // Touch effects and bubbles
     // =====================================================================
@@ -1370,6 +1490,7 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
 
     // ---------- What a world can change about the shared parts ----------
 
+    protected open val castsShadow = true
     protected open val bySea = false
     protected open val dustyRoad = false
     protected open val moonFace = false
@@ -1398,9 +1519,10 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
         dt = if (lastMs == 0L) 0.0 else ((epochMs - lastMs) / 1000.0).coerceIn(0.0, 0.25)
         lastMs = epochMs
         epoch = epochMs
-        if (dist.isNaN()) dist = t * V_ROAD
+        if (dist.isNaN()) { dist = t * V_ROAD; if (!moves) pace = 0.0 }
         // Follow the real car: stop when it stops, pull away gently when it moves again.
         val target = when {
+            !moves -> 0.0
             carSpeedKmh.isNaN() -> 1.0
             carSpeedKmh < 1f -> 0.0
             else -> (0.45 + carSpeedKmh / 90.0).coerceIn(0.45, 1.6)
@@ -1427,6 +1549,7 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
         sunrise = sr; sunset = ss
         setupSky(hourOfDay, sr, ss)
         hits.clear()
+        sights.clear()
         drawWorld()
         drawFx()
         if (carSaysDark == true && night > 0.3f) dimAll(0.85f)
@@ -1476,9 +1599,7 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
             }
             return true
         }
-        sights.minByOrNull { dist2(cx, cy, it.x.toDouble(), it.y.toDouble()) }?.let {
-            if (dist2(cx, cy, it.x.toDouble(), it.y.toDouble()) < it.r * it.r) { askedSight = it.name; askedAt = t; return true }
-        }
+        if (askSight(cx, cy)) return true
         if (dist2(cx, cy, sunX, sunY) < 18 * 18 && night < 0.6f) { addFx(FX_SUN, cx, cy); spot("sunglasses"); return true }
         if (dist2(cx, cy, moonX, moonY) < 16 * 16 && night > 0.3f) { addFx(FX_MOON, cx, cy); return true }
         for (b in cloudBoxes) {
@@ -1486,6 +1607,14 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
         }
         if (y < horizon - 2) { addFx(if (night > 0.5f) FX_STAR else FX_BIRDS, cx, cy); return true }
         return false
+    }
+
+    /** Names the nearest [sights] to a tap, if one is close enough. */
+    protected fun askSight(cx: Double, cy: Double): Boolean {
+        val near = sights.minByOrNull { dist2(cx, cy, it.x.toDouble(), it.y.toDouble()) } ?: return false
+        if (dist2(cx, cy, near.x.toDouble(), near.y.toDouble()) >= near.r * near.r) return false
+        askedSight = near.name; askedAt = t
+        return true
     }
 
     /** Is (x, y) in scene pixels on the car? */

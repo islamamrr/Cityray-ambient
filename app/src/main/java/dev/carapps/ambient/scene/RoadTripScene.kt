@@ -96,6 +96,9 @@ class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h 
     /** -1 lets the landscape change every 10 minutes; otherwise one of the landscapes below. */
     var landscapeOverride = -1
 
+    /** Kilometres driven on the [GrandTour], or NaN when the landscape doesn't follow it. */
+    var tourKm = Double.NaN
+
     override val bySea get() = biomeAt(s) == COAST
     override val dustyRoad get() = biomeAt(s).let { it == DESERT || it == WHITE_DESERT }
     override val moonFace get() = eggActive(EGG_MOON_WINK)
@@ -114,7 +117,7 @@ class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h 
     // Landscape
     // =====================================================================
 
-    private fun biomeAt(time: Double): Int = if (shownLandscape >= 0) shownLandscape else biomeOfSegment(floor(time / SEGMENT_S).toLong())
+    private fun biomeAt(time: Double): Int = shownLandscape.coerceAtLeast(0)
 
     /** Which landscape is under the car right now, for the view. */
     override fun currentLandscape(): Int = biomeAt(s)
@@ -143,12 +146,7 @@ class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h 
      * nearest change of landscape, so shapes can flatten out at the seams.
      */
     private fun biomeAndEdge(wx: Double, v: Double): Pair<Int, Double> {
-        if (shownLandscape >= 0) return shownLandscape to 1e9
-        val time = wx / v
-        val seg = floor(time / SEGMENT_S)
-        val into = (time - seg * SEGMENT_S) * v
-        val left = (SEGMENT_S - (time - seg * SEGMENT_S)) * v
-        return biomeOfSegment(seg.toLong()) to min(into, left)
+        return shownLandscape.coerceAtLeast(0) to 1e9
     }
 
     private fun farHeight(biome: Int, wx: Double): Double = when (biome) {
@@ -664,35 +662,6 @@ class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h 
         put(ox, baseY - 18, shade(0xF2D27A, haze * 0.6f))
     }
 
-    private fun drawPalm(x: Int, baseY: Int, hgt: Int, haze: Float, seed: Int, scale: Double) {
-        val trunk = shade(0x6E5038, haze)
-        val trunkLit = shade(0x8A6A48, haze)
-        val leaf = shade(0x3F7A3A, haze)
-        val leafLit = shade(0x5E9A48, haze)
-        val lean = if (rnd(seed, 60) < 0.5f) -1 else 1
-        var tx = x
-        for (k in 0 until hgt) {
-            if (k == hgt / 2 || k == hgt * 3 / 4 || k == hgt * 7 / 8) tx += lean
-            put(tx, baseY - k, if (k % 3 == 0) trunkLit else trunk)
-            if (hgt > 20) put(tx + 1, baseY - k, trunk)
-        }
-        val ty = baseY - hgt
-        // Fronds: arcs drooping out, swaying a little with the wind.
-        val sway = sin(t * (0.6 + windKmh * 0.03) + seed) * (0.6 + windKmh * 0.02)
-        val len = (7 * scale + hgt * 0.15).toInt()
-        for (f in 0 until 7) {
-            val ang = -PI / 2 + (f - 3) * 0.55 + sway * 0.15
-            var fx = tx.toDouble()
-            var fy = ty.toDouble()
-            for (k in 0 until len) {
-                fx += cos(ang)
-                fy += sin(ang) + k * 0.16
-                put(fx.roundToInt(), fy.roundToInt(), if (f < 3 && night < 0.6f) leafLit else leaf)
-            }
-        }
-        put(tx, ty, shade(0x5A3E28, haze))
-    }
-
     private fun drawFelucca(x: Int, waterY: Int, seed: Int) {
         hit(FX_TAP_BOAT, x - 2, waterY - 14, x + 12, waterY + 2)
         val tb = latestFx(FX_TAP_BOAT)
@@ -1202,7 +1171,10 @@ class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h 
         val post = shade(0x8A8E96, 0.05f)
         val plate = shade(0x2E7A52, 0.05f)
         val places = places[biome.coerceIn(0, places.size - 1)]
-        val text = places[(rnd(seed, 85) * places.size).toInt() % places.size] + " " + (10 + (rnd(seed, 86) * 290).toInt())
+        // On the grand tour the signs count the real kilometres down to the next town.
+        val tour = if (tourKm.isNaN()) null else GrandTour.at(tourKm)
+        val text = if (tour != null) tour.next.name + " " + kotlin.math.ceil(tour.left).toInt()
+            else places[(rnd(seed, 85) * places.size).toInt() % places.size] + " " + (10 + (rnd(seed, 86) * 290).toInt())
         val tw = TinyFont.width(text)
         for (k in 1..12) { put(x, baseY - k, post); put(x + tw + 3, baseY - k, post) }
         rect(x - 1, baseY - 21, x + tw + 4, baseY - 12, plate)
@@ -1490,34 +1462,6 @@ class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h 
         for (k in 1..7) blend(x - k, y + 1 + bob, 0xFFFFFF, 0.4f * (1 - k / 8f))
     }
 
-    /** Wind-carved chalk: mushrooms, fins and the famous chicken. [size] is its height. */
-    private fun drawChalkRock(x: Int, baseY: Int, size: Int, seed: Int, haze: Float) {
-        val lit = shade(0xFFFCF2, haze); val body = shade(0xEFE6D4, haze); val dark = shade(0xA89C94, haze)
-        val sunLeft = sunX < x
-        val kind = (rnd(seed, 257) * 3).toInt()
-        for (k in 0..size) {
-            val f = k / size.toFloat()
-            var hw = when (kind) {
-                0 -> if (f < 0.5f) 0.16f + 0.16f * (0.5f - f) else 0.2f + 0.42f * sin(((f - 0.5f) / 0.5f * PI).coerceIn(0.0, PI)).toFloat()
-                1 -> 0.42f * (1 - f * 0.75f) + 0.05f * sin(f * 12.0).toFloat()
-                else -> if (f < 0.35f) 0.2f else if (f < 0.75f) 0.42f else 0.16f
-            } * size
-            if (hw < 1f) hw = 1f
-            val shift = if (kind == 2 && f >= 0.75f) (size * 0.22f).toInt() else 0
-            for (dx in -hw.toInt()..hw.toInt()) {
-                val side = dx / hw
-                val c = when {
-                    (if (sunLeft) side < -0.3f else side > 0.3f) && night < 0.6f -> lit
-                    (if (sunLeft) side > 0.45f else side < -0.45f) -> dark
-                    k % 4 == 0 -> mix(body, dark, 0.25f)
-                    else -> body
-                }
-                put(x + dx + shift, baseY - k, c)
-            }
-        }
-        for (dx in -size / 2..size / 2) blend(x + dx + 2, baseY + 1, 0x000000, 0.12f)
-    }
-
     /** A few tents and a fire, glowing after dark. */
     private fun drawDesertCamp(x: Int, baseY: Int) {
         for (n in 0..1) {
@@ -1687,41 +1631,6 @@ class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h 
         spot("cannon")
     }
 
-    private fun drawFanous(x: Int, y: Int, size: Int) {
-        // A tin and coloured-glass lantern: ring, dome, waisted body, foot.
-        val gold = shade(0xC8923A, 0.05f)
-        val glass = intArrayOf(0xE8483E, 0x3AA87A, 0x3A88D0, 0xFFB030)
-        val on = night > 0.3f
-        val flick = 0.85f + 0.15f * sin(t * 7 + x).toFloat()
-        if (on) for (dy in -size..size) for (dx in -size..size) { val d = sqrt((dx * dx + dy * dy).toDouble()); if (d < size) blend(x + dx, y - size / 2 + dy, 0xFFC860, (0.22 * night * (1 - d / size)).toFloat() * flick) }
-        for (k in 0..size) {
-            val f = k / size.toFloat()
-            val hw = (size * (when { f < 0.12f -> 0.3f; f < 0.6f -> 0.26f + 0.16f * (f - 0.12f); f < 0.68f -> 0.36f; else -> 0.34f * (1 - (f - 0.68f) / 0.34f) })).roundToInt()
-            for (dx in -hw..hw) {
-                val c = when {
-                    f < 0.12f || f in 0.6f..0.68f || dx == -hw || dx == hw || dx == 0 -> gold
-                    f > 0.68f -> gold
-                    else -> { val g = glass[Math.floorMod((dx + 9) / 2 + k / 3, 4)]; if (on) mix(g, 0xFFF0B0, 0.35f * flick) else shade(g, 0.05f) }
-                }
-                put(x + dx, y - k, c)
-            }
-        }
-        put(x, y - size - 1, gold); put(x - 1, y - size - 2, gold); put(x + 1, y - size - 2, gold); put(x, y - size - 3, gold)
-    }
-
-    private fun drawBanner(x: Int, baseY: Int, text: String, plateCol: Int, inkCol: Int) {
-        val tw = TinyFont.width(text)
-        val post = shade(0x6A5644, 0.05f)
-        for (k in 1..26) { put(x, baseY - k, post); put(x + tw + 6, baseY - k, post) }
-        val c = shade(plateCol, 0.05f)
-        for (dx in 1..tw + 5) {
-            val sag = (sin(dx / (tw + 6.0) * PI) * 1.6 + sin(t * 1.8 + dx * 0.15) * 0.6).roundToInt()
-            for (dy in 0..8) put(x + dx, baseY - 26 + dy + sag, if (dy == 0 || dy == 8) mix(c, 0xFFFFFF, 0.3f) else c)
-        }
-        val ink = if (night > 0.35f) inkCol else shade(inkCol, 0.03f)
-        TinyFont.draw(this, text, x + 4, baseY - 23 + 1, ink)
-    }
-
     private fun drawFestivalBanner(sx: Int) {
         val f = festival ?: return
         val sign = if (f == Festival.PERSONAL) personalSign ?: f.sign else if (f == Festival.NEW_YEAR && month == 1) "HELLO $year" else f.sign
@@ -1779,17 +1688,6 @@ class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h 
         }
     }
 
-    private fun drawSheep(x: Int, y: Int, n: Int, seed: Int) {
-        for (i in 0 until n) {
-            val sx = x + i * 11; val hop = if (sin(t * 2.4 + i * 1.7 + seed) > 0.93) 2 else 0
-            val wool = shade(if ((seed + i) % 4 == 0) 0x6A5A50 else 0xF2ECDE, 0.05f); val face = shade(0x3A3230, 0.05f)
-            rect(sx, y - 5 - hop, sx + 6, y - 2 - hop, wool); rect(sx + 1, y - 6 - hop, sx + 5, y - 6 - hop, wool)
-            put(sx + 1, y - 1 - hop, face); put(sx + 5, y - 1 - hop, face); put(sx + 1, y - hop, face); put(sx + 5, y - hop, face)
-            rect(sx + 7, y - 6 - hop, sx + 8, y - 4 - hop, face); put(sx + 6, y - 6 - hop, face)
-        }
-        if (sin(t * 0.7 + seed) > 0.93) bubble(x + 10, y - 16, "BAAA")
-    }
-
     /** The sugar doll and her paper fans, for the Moulid. */
     private fun drawSugarDoll(x: Int, y: Int) {
         for (a in -6..6) { val th = a * 0.24; for (r in 5..10) put(x + (sin(th) * r).roundToInt(), y - 10 - (cos(th) * r).roundToInt(), shade(if ((a + 6) % 3 == 0) 0xF07AB0 else if ((a + 6) % 3 == 1) 0xFFD84A else 0x5AC0D8, 0.03f)) }
@@ -1818,37 +1716,29 @@ class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h 
         for (dx in 1..16) { val wv = (sin(t * 4 + dx * 0.5 + seed) * 1.4 * dx / 16).roundToInt(); for (dy in 0..8) put(x + dx, y - 30 + dy + wv, shade(if (dy < 3) 0xC8202E else if (dy < 6) 0xFFFFFF else 0x18181C, 0.04f)) ; if (dx in 7..9) put(x + dx, y - 26 + wv, shade(0xD8A830, 0.04f)) }
     }
 
-    private fun drawLitTree(x: Int, y: Int, seed: Int) {
-        val cols = intArrayOf(0xFF6060, 0x60FF90, 0xFFD060, 0x60B0FF)
-        rect(x - 1, y - 2, x, y, shade(0x5A4030, 0.05f))
-        for (k in 0..21) {
-            val hw = (k % 7) / 2 + k / 4 + 1
-            for (dx in -hw..hw) {
-                var c = shade(if (dx < 0) 0x2E6A3E else 0x245434, 0.05f)
-                val h2 = rnd(dx * 17 + k * 5, seed)
-                if (h2 < 0.16f) { val on = Math.floorMod((t * 1.4).toInt() + dx + k, 3) != 0; c = if (on) cols[(dx + k * 3) and 3] else mix(c, cols[(dx + k * 3) and 3], 0.4f) }
-                put(x + dx, y - 24 + k, c)
-            }
-        }
-        put(x, y - 25, 0xFFE880); put(x, y - 26, 0xFFE880); put(x - 1, y - 25, 0xFFE880); put(x + 1, y - 25, 0xFFE880); put(x, y - 27, 0xFFE880)
-        if (night > 0.3f) for (dy in -4..4) for (dx in -4..4) if (dx * dx + dy * dy < 18) blend(x + dx, y - 25 + dy, 0xFFE880, 0.18f * night)
-    }
-
     // ---------- Tunnels, between landscapes ----------
 
     private var shownLandscape = -2 // -2: nothing shown yet
-    private var tunnelAt = -99.0
+    private var tunnelE = 99.0 // how far through the tunnel we are, in seconds of driving
 
     /** For previews: how many seconds into a tunnel to be, or NaN. */
     var forceTunnel = Double.NaN
 
     /** A new choice of landscape is reached through a tunnel, so the world never just jumps. */
     private fun updateTunnel() {
-        if (shownLandscape == -2) { shownLandscape = landscapeOverride; return }
-        if (!forceTunnel.isNaN()) { tunnelAt = t - forceTunnel; return }
-        val e = t - tunnelAt
-        if (landscapeOverride != shownLandscape && (e > TUNNEL_S || e < 0)) tunnelAt = t
-        if (landscapeOverride != shownLandscape && t - tunnelAt in TUNNEL_S / 2..TUNNEL_S) shownLandscape = landscapeOverride
+        val want = when {
+            !tourKm.isNaN() -> GrandTour.at(tourKm).next.land
+            landscapeOverride >= 0 -> landscapeOverride
+            else -> biomeOfSegment(floor(s / SEGMENT_S).toLong())
+        }
+        if (shownLandscape < 0) { shownLandscape = want; return }
+        if (!forceTunnel.isNaN()) { tunnelE = forceTunnel; return }
+        // The mountain only passes while we drive; it waits at a red light like everything else.
+        if (tunnelE <= TUNNEL_S) tunnelE += dt * min(1.6, pace + boost)
+        if (want != shownLandscape) {
+            if (tunnelE > TUNNEL_S) tunnelE = 0.0
+            else if (tunnelE >= TUNNEL_S / 2) shownLandscape = want
+        }
     }
 
     /**
@@ -1856,8 +1746,8 @@ class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h 
      * ([front] false); the near pillars and the lamps' light go in front of the car.
      */
     private fun drawTunnel(front: Boolean) {
-        val e = t - tunnelAt
-        if (e < 0 || e > TUNNEL_S) return
+        val e = tunnelE
+        if (e > TUNNEL_S) return
         val slope = 90
         val len = w + 260
         // World x of the mountain's left foot; it covers the whole view in the middle.

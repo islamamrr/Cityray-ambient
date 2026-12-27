@@ -112,3 +112,52 @@ fun checkPlanets() {
     println("Mars 19 Feb 2027, expect 180: " + Sky.elongation(p["MARS"]!!, e(2027, 2, 19)))
     println("Saturn 18 Oct 2027, expect 180: " + Sky.elongation(p["SATURN"]!!, e(2027, 10, 18)))
 }
+
+fun roofs(out: File) {
+    fun r() = RoofWorld(360, 640)
+    strips(listOf(
+        Close("roof 10:00", real(r(), 2026, 12, 28, 10.0)), Close("pigeons before sunset", real(r(), 2027, 1, 12, 16.3) { it.musicPlaying = true }),
+        Close("evening", real(r(), 2026, 12, 28, 20.0) { it.musicPlaying = true }), Close("rain", real(r(), 2027, 1, 12, 18.0, Weather.RAIN)),
+        Close("Ramadan", real(r(), 2027, 2, 20, 18.6)), Close("03:00", real(r(), 2026, 12, 29, 3.0)),
+    ), File(out, "roof.png"), y0 = 0, y1 = 640, scale = 1, cols = 6)
+    strips(listOf(Close("roof", real(r(), 2026, 12, 28, 10.0)), Close("evening", real(r(), 2026, 12, 28, 20.0) { it.musicPlaying = true })), File(out, "roof2.png"), y0 = 290, y1 = 640, scale = 2, cols = 2)
+}
+
+fun camps(out: File) {
+    fun r() = CampWorld(360, 640)
+    val l = listOf(
+        Close("night, music", real(r(), 2026, 12, 9, 22.0, frames = 40) { it.musicPlaying = true }), Close("day", real(r(), 2026, 12, 28, 10.0)),
+        Close("dusk", real(r(), 2027, 1, 12, 17.5, frames = 40)), Close("Ramadan", real(r(), 2027, 2, 20, 20.6, frames = 40)),
+    )
+    strips(l, File(out, "camp.png"), y0 = 0, y1 = 640, scale = 1, cols = 4)
+    strips(l.take(2), File(out, "camp2.png"), y0 = 330, y1 = 640, scale = 2, cols = 2)
+}
+
+fun reefs(out: File) {
+    fun r() = ReefWorld(360, 640)
+    val b = 1_765_000_000_000L
+    val l = listOf(
+        Close("day", run(r(), 11.0, epoch = b)), Close("night", run(r(), 22.0, epoch = b + 300_000)),
+        Close("later", run(r(), 14.0, epoch = b + 950_000L) { it.musicPlaying = true }), Close("sunset", run(r(), 16.9, epoch = b + 1_450_000L)),
+        Close("more", run(r(), 9.0, epoch = b + 2_130_000L)),
+    )
+    strips(l, File(out, "reef.png"), y0 = 0, y1 = 640, scale = 1, cols = 5)
+    strips(l.take(4), File(out, "reef2.png"), y0 = 280, y1 = 500, scale = 2, cols = 2)
+}
+
+fun moons(out: File) {
+    fun r() = MoonWorld(360, 640)
+    val b = 1_765_000_000_000L
+    val l = (0..5).map { k -> Close("moon $k", run(r(), if (k % 2 == 0) 11.0 else 22.0, epoch = b + k * 28_000L * (if (k > 3) 5 else 1))) }
+    strips(l, File(out, "moon.png"), y0 = 0, y1 = 640, scale = 1, cols = 6)
+    strips(l.take(6), File(out, "moon2.png"), y0 = 200, y1 = 440, scale = 2, cols = 2)
+}
+
+fun maps(out: File) {
+    fun r(km: Double) = MapWorld(360, 640).apply { tourKm = km; pins = listOf(Triple("Home", 30.06, 31.35), Triple("Sahel", 30.95, 28.75)); hereLat = 30.0; hereLon = 31.1 }
+    val l = listOf(
+        Close("day", real(r(640.0), 2026, 12, 28, 11.0)), Close("night", real(r(2260.0), 2026, 12, 28, 21.0)),
+        Close("sunset rain", real(r(4150.0), 2026, 12, 28, 16.8, Weather.RAIN)),
+    )
+    strips(l, File(out, "map.png"), y0 = 0, y1 = 640, scale = 2, cols = 3)
+}
