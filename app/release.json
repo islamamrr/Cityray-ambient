@@ -1,6 +1,6 @@
 {
-  "versionCode": 18,
-  "versionName": "2.0",
-  "title": "The road gets a name",
-  "teaser": "The app is called Sekka now. New versions arrive over the internet, and every update comes with a road to explore."
+  "versionCode": 19,
+  "versionName": "2.1",
+  "title": "Fog of War moves in",
+  "teaser": "A dark map that clears only where you have driven, now part of Sekka. It brings the roads you have already cleared."
 }

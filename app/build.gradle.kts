@@ -55,6 +55,8 @@ android {
 
 dependencies {
     implementation(project(":carlib"))
+    // The Fog of War map, its recorder, and the phone's positions, which the places use too.
+    implementation(project(":fog"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.13")
 }

@@ -11,8 +11,11 @@
     <!-- "Check for updates" hands the new version to Android, which asks before installing. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- No backups: the roads driven and the saved places should never leave the head unit. -->
     <application
         android:label="Sekka"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
         android:usesCleartextTraffic="true"
         android:icon="@drawable/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">

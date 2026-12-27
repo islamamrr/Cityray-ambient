@@ -45,6 +45,9 @@ object News {
     }
 
     val releases = listOf(
+        Release(19, "2.1", "28 December 2026", RoadTripScene.OLD_CAIRO, listOf(
+            Stop("Fog of War", "A dark map that clears only where you have driven. It records by itself; hold the screen to find it.", Show.Open("fog") { x, y, w, h, t -> fogMap(x, y, w, h, t) }),
+        )),
         Release(18, "2.0", "27 December 2026", RoadTripScene.NILE, listOf(
             Stop("Its name is Sekka", "The ambient app has a name now, and it is what you are on all day: the road.", Show.Open("road") { x, y, w, h, t -> nameSign(x, y, w, h, t) }, 17.0),
             Stop("It updates itself", "New versions now come over the internet. Hold the screen, then tap Check for updates.", Show.Open("updates") { x, y, w, h, t -> parcel(x, y, w, h, t) }),
@@ -123,6 +126,43 @@ object News {
         "..#####################################################.###########..",
         ".............##################...##########..########...#########...",
     )
+
+    /** The route on [fogMap], from one street corner to the next, in blocks. */
+    private val FOG_ROUTE = listOf(0 to 3, 2 to 3, 2 to 1, 4 to 1, 4 to 2, 6 to 2, 6 to 1, 8 to 1)
+
+    /** A town at night under fog, which lifts along the streets a small car drives. */
+    private fun Px.fogMap(x: Int, y: Int, w: Int, h: Int, t: Double) {
+        val bw = w / 7; val bh = h / 4
+        val way = FOG_ROUTE.map { (i, j) -> i * bw - bw / 2 to j * bh + bh / 2 }
+        // Drives the route, then stays a moment before the fog closes again.
+        val lengths = way.zipWithNext { a, b -> Math.abs(b.first - a.first) + Math.abs(b.second - a.second) }
+        var left = ((t % 13.0) / 11.0).coerceAtMost(1.0) * lengths.sum()
+        val done = ArrayList<IntArray>()
+        var car = way[0]
+        for ((k, len) in lengths.withIndex()) {
+            val (a, b) = way[k] to way[k + 1]
+            val f = (left / len).coerceIn(0.0, 1.0)
+            car = (a.first + (b.first - a.first) * f).toInt() to (a.second + (b.second - a.second) * f).toInt()
+            done += intArrayOf(minOf(a.first, car.first), minOf(a.second, car.second), maxOf(a.first, car.first), maxOf(a.second, car.second))
+            left -= len
+            if (left <= 0) break
+        }
+        for (yy in 0 until h) for (xx in 0 until w) {
+            var near = Double.MAX_VALUE
+            for (s in done) { val dx = (xx - xx.coerceIn(s[0], s[2])).toDouble(); val dy = (yy - yy.coerceIn(s[1], s[3])).toDouble(); near = minOf(near, dx * dx + dy * dy) }
+            val river = Math.abs(yy - h * 0.75 - sin(xx * 0.035) * 5) < 7
+            val street = (xx + bw / 2 + 1) % bw < 3 || (yy + bh / 2 + 1) % bh < 3
+            val block = Px.rnd((xx + bw / 2) / bw * 17 + (yy + bh / 2) / bh, 2320)
+            val town = when { street -> 0x6C7890; river -> 0x2C5C8C; block < 0.22f -> 0x2C5040; else -> Px.mix(0x2A3044, 0x363E56, block) }
+            val drift = sin(xx * 0.06 + t * 0.35) + sin(yy * 0.11 - t * 0.25 + xx * 0.025)
+            val fog = Px.mix(0x10131C, 0x232838, ((drift + 2) / 4).toFloat())
+            val edge = (Math.sqrt(near) - 9) / 6
+            put(x + xx, y + yy, Px.mix(town, fog, edge.coerceIn(0.0, 0.96).toFloat()))
+        }
+        val cx = x + car.first; val cy = y + car.second
+        for (dy in -9..9) for (dx in -9..9) { val d = dx * dx + dy * dy; if (d in 50..81 && cx + dx in x until x + w && cy + dy in y until y + h) blend(cx + dx, cy + dy, 0xFFB83C, 0.35f + 0.25f * sin(t * 4).toFloat()) }
+        for (dy in -4..4) for (dx in -4..4) if (dx * dx + dy * dy <= 18 && cx + dx in x until x + w) put(cx + dx, cy + dy, if (dx * dx + dy * dy <= 8) 0xFFB83C else 0xFFFFFF)
+    }
 
     /** A parcel that comes down by parachute and opens. */
     private fun Px.parcel(x: Int, y: Int, w: Int, h: Int, t: Double) {

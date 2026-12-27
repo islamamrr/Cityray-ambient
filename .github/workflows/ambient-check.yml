@@ -6,6 +6,7 @@ on:
     paths:
       - "app/**"
       - "carlib/**"
+      - "fog/**"
       - ".github/workflows/ambient-check.yml"
   workflow_dispatch:
 

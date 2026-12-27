@@ -5,9 +5,9 @@ import java.util.UUID
 
 /** Shared settings and live status between the screen, the receiver and the service. */
 object Link {
-    /** Must match PhoneLink.UUID_GPS in the Ambient app on the head unit. */
+    /** Must match PhoneGps.UUID_SEKKA in Sekka on the head unit. */
     val UUID_AMBIENT: UUID = UUID.fromString("6c1f3b52-8a4e-4c1b-9f3e-2d7a5e0c9b41")
-    /** Must match PhoneLink.UUID_FOG in the Fog of War app on the head unit. */
+    /** Must match PhoneGps.UUID_FOG_APP in the separate Fog of War app on the head unit. */
     val UUID_FOG: UUID = UUID.fromString("b7d0a3e6-41c9-4f27-8d5a-93e1c6f2084d")
 
     @Volatile var status = "Not running."

@@ -10,6 +10,7 @@ A full-screen ambient clock for the Geely Cityray's vertical 13" screen, with a 
   - **Cairo rooftop, Khan el-Khalili, Nile ferry, Delta train, Balloon over Luxor, Alexandria, Desert camp, Red Sea, On the moon:** your car in nine other places.
   - **Map of Egypt:** the grand tour. Real kilometres carry you round 30 stops, 5,457 km in all.
 - **The car on screen follows yours:** speed, lights, indicators, wipers, windows and horn, where the head unit reports them. It gathers dust with real kilometres; rub it clean.
+- **Fog of War:** a dark map that clears only along the roads you have driven, in the settings. See [below](#fog-of-war-fog).
 - **Special days:** Ramadan, the Eids, Sham El-Nessim, 6 October, New Year and others dress up the road, and so can your own days.
 - **Things to touch:** nearly everything. Rare sights go into the Spotter's album. Tap the clock to watch a day go by in 40 seconds. Hold anywhere for settings, where "Show me" plays any weather, festival, sky event or easter egg, and "Play a game" has two small games for when the car is parked. Three things to find each day earn stars, which unlock stickers for the car.
 - **Updates by itself:** "Check for updates" in the settings gets the newest version over the internet and hands it to Android, which asks before installing. If the car screen won't, the APK is saved in Downloads for a file explorer. The app also looks quietly twice a day and mentions a new version once.
@@ -91,6 +92,38 @@ A safecracking game where the car's steering wheel is the dial of a safe. Turn t
 - Park only: it pauses behind a "Shift to Park" screen when the car leaves P and steps aside on the shift. It only reads car data.
 
 GitHub Actions uploads it as the **Tumbler-apk** artifact.
+
+## Fog of War (`fog`)
+
+Part of Sekka since 2.1: hold the screen, then **Fog of War**. A map of the world under thick fog. The fog lifts only along the roads the car has actually driven, so over weeks the map fills in with your own city.
+
+- **Score:** total ground explored in km², what this drive added, and how much of the current view you've uncovered.
+- **Parked (gear P):** a normal map. Pan, zoom, **Follow me**, **Show all** (zoom to everything you've explored), turn recording on or off, and **Reset** (asks first).
+- **Driving (any other gear, or moving):** the map follows the car and ignores touches, the buttons disappear, and one big chip says **NEW GROUND** (amber) while you're lifting fog or **Known road** when you aren't. Nothing to read or tap.
+- **Records in the background** with a quiet notification, so it keeps working while navigation or music is on screen.
+- **Car data:** gear (CONFIRMED) decides parked vs driving. GPS speed decides when to reveal, so drift while standing still can't paint blobs. No speed is shown.
+- **Map check:** a button (parked) that tests the internet and the map server and says what failed, made to be photographed. When map pictures stay missing, the top card says why by itself.
+- **Modules:** `fog` is the map as a library, used by Sekka. `fogapp` is the old separate app around it, kept so that Sekka can bring its cleared roads over: Sekka does that once, the first time it runs next to version 0.4 of the old app. After that the old app can be uninstalled.
+- It only reads car data.
+
+GitHub Actions uploads it as the **FogOfWar-apk** artifact.
+
+### Maps and offline
+
+The base map is OpenStreetMap's standard map, darkened in the app and loaded through osmdroid. It needs no API key. Every tile it downloads is kept in the app's storage (up to about 700 MB), so anywhere you've already looked at shows with no signal. Somewhere you've never viewed shows as a dark background until there's internet; the fog and your revealed roads still draw on top, and recording never needs internet.
+
+### Your location stays on the head unit
+
+The revealed map is a grid of ~17 m cells in `files/fog.bin`, in the app's private storage. Backups are off, nothing is uploaded, and the repo ignores `*.fog` and `fog.bin` files. Reset erases it.
+
+### Where the position comes from
+
+The head unit has no working GPS, so the position comes from the phone, the **Ambient GPS** phone app (`phonegps`) sends it over Bluetooth. Sekka has one receiver for it (`PhoneGps`), shared by the fog and the saved places. The separate Fog of War app listens on its own id, which needs version 0.2 or later on the phone.
+
+1. Install **AmbientGPS-phone-apk** on the phone. Open it, set location to **Allow all the time** and pick the car.
+2. Open Fog of War in Sekka with recording on. The top card says **Recording from your phone** once positions arrive.
+
+After that it starts by itself when the car's Bluetooth connects. Recording also restarts when the head unit boots, when Sekka opens and after an update; no adb command is needed. The location permission it asks for is only a fallback for devices with their own GPS.
 
 ## Quiz Duel (`quiz`)
 

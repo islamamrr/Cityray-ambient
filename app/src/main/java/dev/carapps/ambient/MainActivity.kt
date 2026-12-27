@@ -17,6 +17,8 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import dev.carapps.car.CarDecode
 import dev.carapps.car.ParkWatcher
+import dev.carapps.fog.Fog
+import dev.carapps.fog.PhoneGps
 import dev.carapps.ambient.scene.Px
 import dev.carapps.ambient.scene.Weather
 import kotlin.math.abs
@@ -31,7 +33,7 @@ class MainActivity : Activity() {
     private lateinit var extras: Extras
     private lateinit var prayers: PrayerTimes
     private lateinit var places: Places
-    private val phone = PhoneLink { lat, lon, acc -> places.fromPhone(lat, lon, acc) }
+    private val onPhone: (android.location.Location) -> Unit = { places.fromPhone(it.latitude, it.longitude, it.accuracy) }
     private lateinit var feed: WeatherFeed
     private lateinit var prefs: SharedPreferences
     private var lastGear = CarDecode.Gear.UNKNOWN
@@ -103,7 +105,9 @@ class MainActivity : Activity() {
         }
         prayers = PrayerTimes(prefs, { feed.location() }) { updateInfo() }
         // Stays listening while the app is open in the background too, so the phone keeps its link.
-        phone.start()
+        PhoneGps.start(this, onPhone)
+        // Clears the fog along the drive, whichever screen is showing.
+        Fog.resumeRecording(this)
 
         media = MediaWatcher(this) { np -> ambient.setNowPlaying(np, media.hasAccess()) }
 
@@ -151,7 +155,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        phone.stop()
+        PhoneGps.stop(onPhone)
         main.removeCallbacks(welcome)
         super.onDestroy()
     }
@@ -341,7 +345,7 @@ class MainActivity : Activity() {
         }
         val b = dialog().setTitle("Places")
             .setMessage(head + "\n\n" + (if (list.isEmpty()) "No places saved yet." else "Saved places:\n\n" + rows.joinToString("\n\n")) +
-                "\n\nPHONE GPS (Ambient GPS app)\n" + phone.diagnostics() + "\n\nLOCATION SERVICE\n" + places.diagnostics() + "\n\nCAR'S OWN GPS SIGNALS\n" + car.gpsDiagnostics())
+                "\n\nPHONE GPS (Ambient GPS app)\n" + PhoneGps.diagnostics() + "\n\nLOCATION SERVICE\n" + places.diagnostics() + "\n\nCAR'S OWN GPS SIGNALS\n" + car.gpsDiagnostics())
             .setPositiveButton("Save this spot") { _, _ -> saveSpot() }
             .setNegativeButton("Close", null)
         if (!places.allowed()) b.setNeutralButton("Allow location") { _, _ -> askForLocationOnce(force = true) }
@@ -415,6 +419,7 @@ class MainActivity : Activity() {
         "Worlds and looks" to extras::showWorlds,
         "My car" to extras::showCar,
         "Grand tour of Egypt" to extras::showTour,
+        "Fog of War" to ::openFog,
         "Three things to find today" to extras::showDaily,
         "Spotter's album" to extras::showAlbum,
         "Special days" to extras::showDays,
@@ -438,12 +443,15 @@ class MainActivity : Activity() {
         "screen" to ::showScreen,
         "car" to { extras.showCar() },
         "tour" to { extras.showTour() },
+        "fog" to ::openFog,
         "daily" to { extras.showDaily() },
         "album" to { extras.showAlbum() },
         "days" to { extras.showDays() },
         "worlds" to { extras.showWorlds() },
         "games" to { extras.playGame() },
     )
+
+    private fun openFog() = startActivity(Intent(this, dev.carapps.fog.MainActivity::class.java))
 
     // ---------- Updates ----------
 
