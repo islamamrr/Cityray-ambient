@@ -2,10 +2,10 @@
 
 A full-screen ambient clock for the Geely Cityray's vertical 13" screen, with a now-playing card.
 
-- **Themes:** thirteen, swipe left or right to switch: three plain clocks (Minimal, Gauge, Aurora) and ten pixel worlds. In all the worlds the sky follows the real time, place and date: sunrise and sunset, the moon's phase, planets, meteor showers and eclipses. Weather comes live from Open-Meteo when online, otherwise from the settings.
+- **Themes:** fifteen, swipe left or right to switch: three plain clocks (Minimal, Gauge, Aurora) and twelve pixel worlds. In all the worlds the sky follows the real time, place and date: sunrise and sunset, the moon's phase, planets, meteor showers and eclipses. Weather comes live from Open-Meteo when online, otherwise from the settings.
   - **Road trip** (the default): a white Cityray drives through nine landscapes, joined by tunnels, that change every 10 minutes. Traffic, people, animals, road signs and, now and then, an easter egg.
   - **Driver's seat:** the same landscapes through the windscreen, with the real speed on the dash.
-  - **Cairo rooftop, Nile ferry, Balloon over Luxor, Alexandria, Desert camp, Red Sea, On the moon:** your car in seven other places.
+  - **Cairo rooftop, Khan el-Khalili, Nile ferry, Delta train, Balloon over Luxor, Alexandria, Desert camp, Red Sea, On the moon:** your car in nine other places.
   - **Map of Egypt:** the grand tour. Real kilometres carry you round 30 stops, 5,457 km in all.
 - **The car on screen follows yours:** speed, lights, indicators, wipers, windows and horn, where the head unit reports them. It gathers dust with real kilometres; rub it clean.
 - **Special days:** Ramadan, the Eids, Sham El-Nessim, 6 October, New Year and others dress up the road, and so can your own days.

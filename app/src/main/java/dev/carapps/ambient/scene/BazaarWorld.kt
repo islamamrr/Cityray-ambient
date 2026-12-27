@@ -49,8 +49,8 @@ class BazaarWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.50f).toInt(), (h * 0
         drawOldCity()
         if (weather.fog > 0f || weather.dust > 0f) hazePass(0, g, 0.5f)
         drawGate()
-        drawHouse(0, left, h * 0.405f, 0)
-        drawHouse(right, w - 1, h * 0.385f, 1)
+        drawHouse(0, left, h * 0.425f, 0)
+        drawHouse(right, w - 1, h * 0.413f, 1)
         drawSpices(6); drawCopper(left - 54)
         drawLanternShop(right + 5); drawTarboosh(w - 58)
         drawStreet()
@@ -69,7 +69,7 @@ class BazaarWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.50f).toInt(), (h * 0
     private fun drawOldCity() {
         // Roofs, domes and minarets of the old city, paler the further they are.
         for (x in 0 until w) { val c = x / 23; val top = horizon - 4 - (rnd(c, 2000) * 16).toInt(); val col = shade(if (c % 2 == 0) 0xC8AE88 else 0xB89C78, 0.5f); for (y in top..skyBottom + 10) put(x, y, if (x % 23 == 0) mix(col, 0, 0.1f) else if (y > top + 3 && x % 6 == 2 && y % 9 in 3..5) (if (night > 0.3f && rnd(x + y * 7, 2001) < 0.4f) 0xFFC870 else mix(col, 0x403030, 0.35f)) else col) }
-        minaret((w * 0.415f).toInt(), horizon + 24, 128, 0.22f, 0); minaret((w * 0.60f).toInt(), horizon + 20, 96, 0.36f, 1)
+        minaret((w * 0.415f).toInt(), horizon + 24, 104, 0.22f, 0); minaret((w * 0.60f).toInt(), horizon + 20, 82, 0.36f, 1)
         // A ribbed stone dome between them.
         val dx0 = (w * 0.505f).toInt(); val dy0 = horizon - 6; for (dy in 0..22) { val hw = (13 * kotlin.math.sqrt(1 - (dy / 23.0) * (dy / 23.0))).toInt(); for (dx in -hw..hw) put(dx0 + dx, dy0 - dy, shade(if (Math.floorMod(dx * 14 / (hw + 1) + dy / 4, 3) == 0) 0xB09470 else if (dx > hw / 2) 0xB89C76 else 0xD4BA90, 0.42f)) }
         rect(dx0, dy0 - 28, dx0, dy0 - 23, shade(0xC8A050, 0.3f)); rect(dx0 - 14, dy0, dx0 + 14, dy0 + 20, shade(0xC4AA82, 0.42f))
@@ -139,7 +139,7 @@ class BazaarWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.50f).toInt(), (h * 0
         val rx = if (seed == 0) x0 + 22 else x1 - 34; disc(rx, top - 12, 5f, shade(0xB8BCC0, 0.12f)); put(rx + 1, top - 13, shade(0x60646C, 0.12f)); rect(rx, top - 8, rx, top - 3, shade(0x60646C, 0.12f)); if (seed == 1) { rect(rx + 14, top - 16, rx + 24, top - 4, shade(0x4A78A8, 0.12f)); rect(rx + 14, top - 16, rx + 24, top - 15, shade(0x7AA0C8, 0.12f)) }
         // Mashrabiya: carved wooden bays that let you see without being seen.
         val n = 2; val bw = 38; val gap = (x1 - x0 + 1 - n * bw) / (n + 1)
-        for (k in 0 until n) mashrabiya(x0 + gap + k * (bw + gap), top + 12, bw, 46, seed * 4 + k)
+        for (k in 0 until n) mashrabiya(x0 + gap + k * (bw + gap), top + 10, bw, 41, seed * 4 + k)
         val fl = g - 73; for (x in x0..x1) { rect(x, fl, x, fl + 1, shade(0x7A5238, 0.03f)); if (x % 5 < 2) rect(x, fl + 2, x, fl + 3, shade(0x5E3E2A, 0.03f)) }
     }
 

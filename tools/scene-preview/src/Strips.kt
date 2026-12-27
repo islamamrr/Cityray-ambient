@@ -248,6 +248,24 @@ fun train(out: File) {
     strips(all, File(out, "train.png"), y0 = 190, y1 = 640, scale = 1, cols = 5); strips(all.take(4), File(out, "train2.png"), y0 = 280, y1 = 500, scale = 2, cols = 2)
 }
 
+/** The four newest worlds side by side, as raw frames of 1440 x 640 for ffmpeg. */
+fun foursome(out: File) {
+    val b = 1_765_000_000_000L
+    val worlds = listOf(BazaarWorld(360, 640) to 20.5, TrainWorld(360, 640) to 9.5, BalloonWorld(360, 640) to 7.6, CornicheWorld(360, 640) to 16.7)
+    worlds[0].first.musicPlaying = true; worlds[3].first.windKmh = 34f
+    java.io.BufferedOutputStream(File(out, "foursome.rgb").outputStream(), 1 shl 20).use { o ->
+        val buf = ByteArray(1440 * 640 * 3)
+        for (i in 0 until 165) {
+            worlds.forEachIndexed { k, (world, hour) ->
+                world.render(b + 122_000L + i * 66L, hour, 348, 2.0, 2, 2026, 12, 14)
+                if (i == 60) when (k) { 0 -> world.tap(270f, 380f); 1 -> world.tap(230f, 420f); 2 -> world.tap(180f, 330f); else -> world.tap(230f, 370f) }
+                for (y in 0 until 640) for (x in 0 until 360) { val p = world.pixels[y * 360 + x]; val q = (y * 1440 + k * 360 + x) * 3; buf[q] = (p shr 16).toByte(); buf[q + 1] = (p shr 8).toByte(); buf[q + 2] = p.toByte() }
+            }
+            if (i >= 15) o.write(buf)
+        }
+    }
+}
+
 fun stickers(out: File) = strips(Sticker.entries.map { k -> Close(k.label, run(RoadTripScene(360, 640).apply { landscapeOverride = RoadTripScene.CITY }, 11.0, epoch = 1_765_000_000_000L) { it.sticker = k }) }, File(out, "stickers.png"), y0 = 380, y1 = 430, scale = 2, cols = 2)
 
 fun overtaking(out: File) {
