@@ -30,6 +30,20 @@ class BazaarWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.50f).toInt(), (h * 0
     /** A colour under the shop lights: warm at night, plain by day. */
     private fun warm(c: Int, k: Float) = mix(shade(c, 0f), mul(c, 0xFFD298), (k * lamps).coerceIn(0f, 1f))
 
+    /** Stone doesn't move: the walls and the paving are kept until the light on them changes. */
+    private class Kept(val pixels: IntArray, var light: Long)
+    private val kept = arrayOfNulls<Kept>(5)
+    private val light get() = ((tint * 1_000_003L + hazeCol) * 1_000_003L + skyHor) * 1_000_003L + (lamps * 255).toInt() * 64 + weather.ordinal
+
+    private inline fun keep(slot: Int, x0: Int, x1: Int, y0: Int, y1: Int, draw: () -> Unit) {
+        val wide = x1 - x0 + 1; val now = light; val k = kept[slot]
+        if (k != null && k.light == now) { for (y in y0..y1) System.arraycopy(k.pixels, (y - y0) * wide, pixels, y * w + x0, wide); return }
+        draw()
+        val to = k ?: Kept(IntArray(wide * (y1 - y0 + 1)), 0L).also { kept[slot] = it }
+        for (y in y0..y1) System.arraycopy(pixels, y * w + x0, to.pixels, (y - y0) * wide, wide)
+        to.light = now
+    }
+
     override fun drawWorld() {
         drawSky()
         drawOldCity()
@@ -75,7 +89,7 @@ class BazaarWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.50f).toInt(), (h * 0
     }
 
     /** Red and cream courses, as the Mamluks built them. */
-    private fun stone(x0: Int, x1: Int, y0: Int, y1: Int, a: Int, b: Int, seed: Int) {
+    private fun stone(x0: Int, x1: Int, y0: Int, y1: Int, a: Int, b: Int, seed: Int) = keep(seed, x0, x1, y0, y1) {
         val ca = IntArray(4) { shade(mix(a, 0x000000, it * 0.045f), 0.05f) }; val cb = IntArray(4) { shade(mix(b, 0x000000, it * 0.045f), 0.05f) }
         for (y in y0..y1) {
             val course = (y - y0) / 7; val near = (lamps * 0.75f * (1f - (g - y) / 120f)).coerceIn(0f, 0.75f)
@@ -217,7 +231,7 @@ class BazaarWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.50f).toInt(), (h * 0
 
     // ---------- The street ----------
 
-    private fun drawStreet() {
+    private fun drawStreet() = keep(4, 0, w - 1, g + 1, h - 1) {
         // Worn flagstones, bigger towards us; the shops' light lies on them.
         var y = g + 1; var row = 0
         while (y < h) {
