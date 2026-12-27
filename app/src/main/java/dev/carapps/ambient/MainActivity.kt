@@ -18,7 +18,6 @@ import android.view.WindowManager
 import dev.carapps.car.CarDecode
 import dev.carapps.car.ParkWatcher
 import dev.carapps.ambient.scene.Px
-import dev.carapps.ambient.scene.RoadTripScene
 import dev.carapps.ambient.scene.Weather
 
 class MainActivity : Activity() {
@@ -28,6 +27,7 @@ class MainActivity : Activity() {
     private lateinit var park: ParkWatcher
     private lateinit var car: CarWatcher
     private lateinit var trip: TripMeter
+    private lateinit var extras: Extras
     private lateinit var prayers: PrayerTimes
     private lateinit var places: Places
     private val phone = PhoneLink { lat, lon, acc -> places.fromPhone(lat, lon, acc) }
@@ -62,6 +62,9 @@ class MainActivity : Activity() {
         ambient.dimmed = prefs.getBoolean("dim", false)
         ambient.landscape = prefs.getInt("landscape", -1)
         setContentView(ambient)
+        extras = Extras(this, prefs, ambient)
+        extras.parked = { standingStill() }
+        extras.apply()
 
         feed = WeatherFeed(this, prefs) { l ->
             live = l
@@ -77,12 +80,13 @@ class MainActivity : Activity() {
             lastGear = gear
         }
 
-        trip = TripMeter(prefs)
+        trip = TripMeter(prefs).also { it.onDrive = extras::onDrive }
         car = CarWatcher(this) { st ->
             val tempChanged = st.tempC != carTempC && !(st.tempC.isNaN() && carTempC.isNaN())
             carTempC = st.tempC
             ambient.carSaysDark = st.dark
             ambient.car = st
+            if (ambient.playing && !standingStill()) ambient.stopGame()
             trip.update(st.speedKmh, st.odometerKm, System.currentTimeMillis())
             places.fromCar(st.lat, st.lon)
             if (tempChanged) applyWeather()
@@ -111,11 +115,14 @@ class MainActivity : Activity() {
             override fun onPrevious() = media.previous()
             override fun onRequestAccess() = openListenerSettings()
             override fun onOpenSettings() = showSettings()
+            override fun onSpotted(key: String) = extras.spotted(key)
+            override fun onCarWiped(dust: Float) = extras.wiped(dust)
+            override fun onGameOver(score: Int) = extras.gameOver(score)
         }
 
-        if (!prefs.getBoolean("hinted2", false)) {
-            ambient.flashMessage("Tap the car  ·  Swipe the road  ·  Hold for settings", 8000)
-            prefs.edit().putBoolean("hinted2", true).apply()
+        if (!prefs.getBoolean("hinted3", false)) {
+            ambient.flashMessage("Swipe for new worlds  ·  Tap the clock  ·  Hold for settings", 9000)
+            prefs.edit().putBoolean("hinted3", true).apply()
         }
         if (liveWeatherOn()) askForLocationOnce()
     }
@@ -163,18 +170,31 @@ class MainActivity : Activity() {
 
     private fun updateInfo() {
         val now = System.currentTimeMillis()
-        ambient.sunOffsetH = SunClock.hours(prefs, feed.location().second, now)
+        val (lat, lon) = feed.location()
+        ambient.sunOffsetH = SunClock.hours(prefs, lon, now)
+        ambient.skyLat = lat
+        ambient.skyLon = lon
+        places.last?.let { ambient.hereLat = it.latitude; ambient.hereLon = it.longitude }
+        ambient.pins = places.all().map { Triple(it.name, it.lat, it.lon) }
+        extras.apply()
         val parts = ArrayList<String>()
         if (prayersOn()) {
             val since = prayers.secondsSinceLast(now)
             ambient.prayerAge = since
             val last = prayers.upcoming(now).lastOrNull { it.atMs <= now }
+            ambient.maghribAge = if (last?.name == "Maghrib") since else Double.NaN
             if (last != null && since < 15 * 60) parts += "${last.name} now"
             else prayers.next(now)?.let { parts += "${it.name} ${clock(it.atMs)}" }
-        } else ambient.prayerAge = Double.NaN
+        } else { ambient.prayerAge = Double.NaN; ambient.maghribAge = Double.NaN }
         val km = trip.km(now)
         if (!km.isNaN()) parts += "Trip " + (if (km < 100) String.format(java.util.Locale.US, "%.1f", km) else Math.round(km).toString()) + " km"
         ambient.infoLine = parts.joinToString("  ·  ")
+    }
+
+    /** In Park, or with no speed; also true when there's no car to ask, as on a phone. */
+    private fun standingStill(): Boolean {
+        val k = ambient.car ?: return true
+        return k.gear == CarDecode.Gear.P || k.speedKmh.isNaN() || k.speedKmh < 1f
     }
 
     private fun clock(ms: Long): String =
@@ -380,10 +400,23 @@ class MainActivity : Activity() {
 
     // ---------- Settings (long-press anywhere) ----------
 
-    private fun showSettings() {
+    private fun showSettings(): Unit = menu("Ambient settings", listOf(
+        "Worlds and looks" to extras::showWorlds,
+        "My car" to extras::showCar,
+        "Grand tour of Egypt" to extras::showTour,
+        "Spotter's album" to extras::showAlbum,
+        "Special days" to extras::showDays,
+        "Show me…" to extras::showMe,
+        "Play: hop the speed bumps" to extras::playGame,
+        "Weather" to ::showWeather,
+        "Prayer times" to ::showPrayers,
+        "Places" to ::showPlaces,
+        "Screen and checks" to ::showScreen,
+    ))
+
+    private fun showWeather(): Unit {
         val offline = prefs.getString("offline_weather", "AUTO") ?: "AUTO"
         val offlineLabel = if (offline == "AUTO") "Auto" else runCatching { Weather.valueOf(offline).label }.getOrDefault("Auto")
-        val land = prefs.getInt("landscape", -1)
         val l = live
         val liveNote = when {
             !liveWeatherOn() -> "Off"
@@ -391,60 +424,53 @@ class MainActivity : Activity() {
             l != null -> "On (${l.weather.label}, ${l.place})"
             else -> "On (no reading yet)"
         }
-        val items = arrayOf(
-            "Live weather online: $liveNote",
-            "Refresh weather now",
-            "Weather when offline: $offlineLabel",
-            "Landscape: " + (if (land < 0) "Changing every 20 min" else RoadTripScene.LANDSCAPE_NAMES[land]),
-            "Dim the screen: " + (if (ambient.dimmed) "On" else "Off"),
-            "Prayer times: " + (if (prayersOn()) "On" else "Off"),
-            "Today's prayer times",
-            "When I drive off: " + (if (prefs.getBoolean("leave_on_drive", false)) "Hide this screen" else "Keep showing it"),
-            "Check internet and data",
-            "Check car signals",
-            "Places",
-        )
-        dialog()
-            .setTitle("Ambient settings")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> {
-                        val on = !liveWeatherOn()
-                        prefs.edit().putBoolean("live_weather", on).apply()
-                        if (on) { askForLocationOnce(); feed.start(); feed.refreshNow() } else feed.stop()
-                        applyWeather()
-                        showSettings()
-                    }
-                    1 -> {
-                        if (!liveWeatherOn()) prefs.edit().putBoolean("live_weather", true).apply()
-                        android.widget.Toast.makeText(this, "Checking the weather…", android.widget.Toast.LENGTH_SHORT).show()
-                        feed.refreshNow { s -> android.widget.Toast.makeText(this, "Weather $s", android.widget.Toast.LENGTH_LONG).show() }
-                    }
-                    2 -> pickOfflineWeather()
-                    3 -> pickLandscape()
-                    4 -> {
-                        ambient.dimmed = !ambient.dimmed
-                        prefs.edit().putBoolean("dim", ambient.dimmed).apply()
-                    }
-                    5 -> {
-                        prefs.edit().putBoolean("prayers", !prayersOn()).apply()
-                        updateInfo()
-                        showSettings()
-                    }
-                    6 -> showText("Prayer times", prayers.upcoming(System.currentTimeMillis()).take(5)
-                        .joinToString("\n") { "${it.name}   ${clock(it.atMs)}" } + "\n\n" +
-                        (prayers.status.ifEmpty { "Not downloaded yet; calculated on the head unit." }))
-                    7 -> {
-                        prefs.edit().putBoolean("leave_on_drive", !prefs.getBoolean("leave_on_drive", false)).apply()
-                        showSettings()
-                    }
-                    8 -> checkInternet()
-                    9 -> checkSignals()
-                    10 -> showPlaces()
-                }
-            }
-            .setNegativeButton("Close", null)
-            .show()
+        menu("Weather", listOf(
+            "Live weather online: $liveNote" to {
+                val on = !liveWeatherOn()
+                prefs.edit().putBoolean("live_weather", on).apply()
+                if (on) { askForLocationOnce(); feed.start(); feed.refreshNow() } else feed.stop()
+                applyWeather()
+                showWeather()
+            },
+            "Refresh weather now" to {
+                if (!liveWeatherOn()) prefs.edit().putBoolean("live_weather", true).apply()
+                android.widget.Toast.makeText(this, "Checking the weather…", android.widget.Toast.LENGTH_SHORT).show()
+                feed.refreshNow { s -> android.widget.Toast.makeText(this, "Weather $s", android.widget.Toast.LENGTH_LONG).show() }
+            },
+            "Weather when offline: $offlineLabel" to ::pickOfflineWeather,
+        ))
+    }
+
+    private fun showPrayers(): Unit = menu("Prayer times", listOf(
+        "Show them: " + (if (prayersOn()) "On" else "Off") to {
+            prefs.edit().putBoolean("prayers", !prayersOn()).apply()
+            updateInfo()
+            showPrayers()
+        },
+        "Today's prayer times" to {
+            showText("Prayer times", prayers.upcoming(System.currentTimeMillis()).take(5)
+                .joinToString("\n") { "${it.name}   ${clock(it.atMs)}" } + "\n\n" +
+                (prayers.status.ifEmpty { "Not downloaded yet; calculated on the head unit." }))
+        },
+    ))
+
+    private fun showScreen(): Unit = menu("Screen and checks", listOf(
+        "Dim the screen: " + (if (ambient.dimmed) "On" else "Off") to {
+            ambient.dimmed = !ambient.dimmed
+            prefs.edit().putBoolean("dim", ambient.dimmed).apply()
+        },
+        "When I drive off: " + (if (prefs.getBoolean("leave_on_drive", false)) "Hide this screen" else "Keep showing it") to {
+            prefs.edit().putBoolean("leave_on_drive", !prefs.getBoolean("leave_on_drive", false)).apply()
+            showScreen()
+        },
+        "Check internet and data" to ::checkInternet,
+        "Check car signals" to ::checkSignals,
+    ))
+
+    private fun menu(title: String, items: List<Pair<String, () -> Unit>>) {
+        dialog().setTitle(title)
+            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
+            .setNegativeButton("Close", null).show()
     }
 
     private fun pickOfflineWeather() {
@@ -456,19 +482,6 @@ class MainActivity : Activity() {
             .setSingleChoiceItems(labels, current) { d, which ->
                 prefs.edit().putString("offline_weather", values[which]).apply()
                 applyWeather()
-                d.dismiss()
-            }
-            .show()
-    }
-
-    private fun pickLandscape() {
-        val labels = (listOf("Changing every 20 minutes") + RoadTripScene.LANDSCAPE_NAMES).toTypedArray()
-        val current = prefs.getInt("landscape", -1) + 1
-        dialog()
-            .setTitle("Landscape")
-            .setSingleChoiceItems(labels, current) { d, which ->
-                prefs.edit().putInt("landscape", which - 1).apply()
-                ambient.landscape = which - 1
                 d.dismiss()
             }
             .show()

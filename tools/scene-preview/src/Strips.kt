@@ -161,3 +161,15 @@ fun maps(out: File) {
     )
     strips(l, File(out, "map.png"), y0 = 0, y1 = 640, scale = 2, cols = 3)
 }
+
+/** Milliseconds per frame for every world, after warming up, and how long each takes to build. */
+fun speed() {
+    val makers = listOf<Pair<String, () -> PixelWorld>>("road city" to { road(RoadTripScene.CITY) }, "road old cairo" to { road(RoadTripScene.OLD_CAIRO) }, "road canal" to { road(RoadTripScene.CANAL) }, "road delta" to { road(RoadTripScene.DELTA) },
+        "roof" to { RoofWorld(360, 640) }, "camp" to { CampWorld(360, 640) }, "reef" to { ReefWorld(360, 640) }, "moon" to { MoonWorld(360, 640) }, "map" to { MapWorld(360, 640) })
+    for ((n, mk) in makers) {
+        val a = System.nanoTime(); val s = mk(); val b = System.nanoTime()
+        val r = ArrayList<String>()
+        for (h in listOf(11.0, 21.0)) { run(s, h, frames = 150); val c = System.nanoTime(); run(s, h, frames = 150); r += String.format("%.2f", (System.nanoTime() - c) / 150e6) }
+        println("$n: build ${(b - a) / 1_000_000} ms, day ${r[0]} ms, night ${r[1]} ms")
+    }
+}

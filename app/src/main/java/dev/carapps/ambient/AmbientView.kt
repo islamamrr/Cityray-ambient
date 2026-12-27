@@ -17,9 +17,19 @@ import android.text.format.DateFormat
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
+import dev.carapps.ambient.scene.CampWorld
+import dev.carapps.ambient.scene.Cargo
+import dev.carapps.ambient.scene.Festival
+import dev.carapps.ambient.scene.HopGame
+import dev.carapps.ambient.scene.Look
+import dev.carapps.ambient.scene.MapWorld
+import dev.carapps.ambient.scene.MoonWorld
+import dev.carapps.ambient.scene.Passenger
 import dev.carapps.ambient.scene.PixelFont
 import dev.carapps.ambient.scene.PixelWorld
+import dev.carapps.ambient.scene.ReefWorld
 import dev.carapps.ambient.scene.RoadTripScene
+import dev.carapps.ambient.scene.RoofWorld
 import dev.carapps.ambient.scene.Weather
 import java.util.Calendar
 import java.util.Locale
@@ -32,7 +42,8 @@ import kotlin.math.sin
 
 /**
  * The whole ambient screen, drawn by hand on a Canvas.
- * Themes: 0 = Minimal, 1 = Gauge, 2 = Aurora, 3 = Road trip (pixel art, see [RoadTripScene]).
+ * Themes: 0 = Minimal, 1 = Gauge, 2 = Aurora, and from [FIRST_WORLD] on the pixel worlds: the
+ * road trip, a Cairo rooftop, a desert camp, the Red Sea, the moon and a map of Egypt.
  */
 class AmbientView(context: Context) : View(context) {
 
@@ -44,6 +55,11 @@ class AmbientView(context: Context) : View(context) {
         fun onPrevious()
         fun onRequestAccess()
         fun onOpenSettings()
+        /** Something rare was on screen; [key] is one of the Spotter's. */
+        fun onSpotted(key: String)
+        /** The car was rubbed: how much dust is left on it, 0..1. */
+        fun onCarWiped(dust: Float)
+        fun onGameOver(score: Int)
     }
 
     private class Palette(
@@ -83,63 +99,156 @@ class AmbientView(context: Context) : View(context) {
         Palette(0xFF07090E.toInt(), 0xFFFFFFFF.toInt(), 0xFF5F6779.toInt(), 0xFFFF5A36.toInt(), 0x12FFFFFF, 0xFF161B27.toInt()),
         // Aurora
         Palette(0xFF040714.toInt(), 0xFFFFFFFF.toInt(), 0xFFB9C3E6.toInt(), 0xFF64FFDA.toInt(), 0x1FFFFFFF, 0x33FFFFFF),
-        // Road trip: a dark glassy card so it reads over the scene.
+        // The worlds: a dark glassy card so it reads over the scene.
         Palette(0xFF0B0E1A.toInt(), 0xFFF7F3EA.toInt(), 0xFFC9D2E6.toInt(), 0xFFFFD27A.toInt(), 0x9E0B0E1A.toInt(), 0x33FFFFFF),
     )
 
-    /** Outside temperature from the car, shown on the Road trip theme and used for its weather. */
+    // ---------- What the worlds are told ----------
+
+    /** Outside temperature, shown under the clock and used for the breath of the exhaust. */
     var outsideTempC = Float.NaN
-        set(v) {
-            field = v
-            scene?.outsideTempC = v
-        }
-
-    /** The car's light sensor says it is dark. Dims the Road trip scene a little. */
+    /** The car's light sensor says it is dark. Dims the scene a little. */
     var carSaysDark: Boolean? = null
-        set(v) {
-            field = v
-            scene?.carSaysDark = v
-        }
-
-    /** The weather the Road trip scene shows, and a short note on where it came from. */
+    /** The weather the worlds show, and a short note on where it came from. */
     var weather = Weather.CLEAR
-        set(v) {
-            field = v
-            scene?.weather = v
-        }
     var weatherSource = ""
     var windKmh = 10f
-        set(v) {
-            field = v
-            scene?.windKmh = v
-        }
 
-    /** What the real car is doing, mirrored by the Road trip car. Null on a phone. */
+    /** What the real car is doing, mirrored by the drawn one. Null on a phone. */
     var car: CarWatcher.State? = null
 
     /** A short line under the date, such as "Asr 14:42  ·  Trip 23 km". Empty hides it. */
     var infoLine = ""
     /** UTC offset (hours) matching the wall clock, for sunrise and sunset; NaN uses the device's. */
     var sunOffsetH = Double.NaN
+    /** Where the sky is computed for. */
+    var skyLat = 30.04
+    var skyLon = 31.24
 
     /** A place the car just reached, and when (epoch ms), for the welcome sign. */
     var placeName: String? = null
     var placeAtMs = 0L
 
-    /** Seconds since the last call to prayer, or NaN. */
+    /** Seconds since the last call to prayer, and since today's Maghrib, or NaN. */
     var prayerAge = Double.NaN
+    var maghribAge = Double.NaN
 
-    /** -1 for a changing landscape, otherwise one of RoadTripScene.DESERT..HILLS. */
+    /** -1 for a changing landscape, otherwise one of RoadTripScene.LANDSCAPE_NAMES. */
     var landscape = -1
-        set(v) {
-            field = v
-            scene?.landscapeOverride = v
-        }
+    /** Kilometres on the grand tour, and whether the road trip's landscape follows it. */
+    var tourKm = 0.0
+    var roadFollowsTour = false
+    /** Where the real car is, if the phone shares it, and the saved places for the map. */
+    var hereLat = Double.NaN
+    var hereLon = Double.NaN
+    var pins: List<Triple<String, Double, Double>> = emptyList()
 
-    // Road trip: the scene is drawn small and scaled up by a whole number, without smoothing.
-    private var scene: RoadTripScene? = null
+    var look = Look.NORMAL
+    var carPaint = 0
+    var cargo = Cargo.NONE
+    var passenger = Passenger.NONE
+    var carDust = 0f
+    /** The sign for a special day of your own today, or null. */
+    var personalSign: String? = null
+
+    // ---------- Showing another moment for a while ----------
+
+    /** A moment, a weather or a festival shown for [seconds] instead of the real one. */
+    class Demo(
+        val label: String, val seconds: Int = 45,
+        /** Wall-clock start (in the device's time zone), and how much faster than real time it runs. */
+        val atMs: Long = 0L, val speed: Double = 1.0,
+        val weather: Weather? = null, val festival: Festival? = null, val landscape: Int = -1,
+        val lat: Double = Double.NaN, val lon: Double = Double.NaN, val maghribAge: Double = Double.NaN,
+        /** Run once the right world is up. */
+        val start: (PixelWorld) -> Unit = {},
+    )
+
+    private var demo: Demo? = null
+    private var demoAt = 0L
+    private var demoStarted = false
+
+    fun show(d: Demo) {
+        demo = d; demoAt = System.currentTimeMillis(); demoStarted = false
+        flashMessage(d.label, 3500)
+    }
+
+    /** A whole day in half a minute, starting from now. */
+    fun playDay() = show(Demo("One day in 40 seconds", seconds = 40, atMs = System.currentTimeMillis(), speed = 2160.0))
+
+    /** The moment on screen: now, or the demo's. */
+    private fun shownTime(now: Long): Long {
+        val d = demo ?: return now
+        return (if (d.atMs != 0L) d.atMs else demoAt) + ((now - demoAt) * d.speed).toLong()
+    }
+
+    // ---------- The pixel worlds ----------
+
+    // Drawn small and scaled up by a whole number, without smoothing. A world is built the first
+    // time it is shown, off the main thread, and kept.
+    private val worlds = arrayOfNulls<PixelWorld>(THEME_COUNT)
+    private val building = BooleanArray(THEME_COUNT)
+    private var game: HopGame? = null
     private var sceneBitmap: Bitmap? = null
     private var sceneScale = 6
+    private var sceneW = 0
+    private var sceneH = 0
+
+    private val inWorld get() = themeIndex >= FIRST_WORLD || game != null
+    private val world: PixelWorld? get() = game ?: worlds[themeIndex]
+
+    private fun worldFor(theme: Int): PixelWorld? {
+        worlds[theme]?.let { return it }
+        if (building[theme] || sceneW == 0) return null
+        building[theme] = true
+        val sw = sceneW; val sh = sceneH
+        Thread({
+            val made = runCatching {
+                when (theme) {
+                    ROAD -> RoadTripScene(sw, sh)
+                    ROOF -> RoofWorld(sw, sh)
+                    CAMP -> CampWorld(sw, sh)
+                    REEF -> ReefWorld(sw, sh)
+                    MOON -> MoonWorld(sw, sh)
+                    else -> MapWorld(sw, sh)
+                }
+            }.getOrNull()
+            post {
+                building[theme] = false
+                if (made != null && sw == sceneW && sh == sceneH) { connect(made); worlds[theme] = made }
+                invalidate()
+            }
+        }, "world-$theme").start()
+        return null
+    }
+
+    private fun connect(w: PixelWorld) {
+        w.onBillboardTap = { listener?.onNext() }
+        // What a demo shows doesn't count.
+        w.onSpotted = { if (demo == null) listener?.onSpotted(it) }
+        w.onCarWiped = { carDust = it; listener?.onCarWiped(it) }
+        if (w is RoofWorld) w.onRadio = { listener?.onPlayPause() }
+    }
+
+    /** Which landscape the road trip shows now, or -1. */
+    fun currentLandscape(): Int = worlds[ROAD]?.currentLandscape() ?: -1
+
+    fun startGame(best: Int) {
+        if (sceneW == 0) return
+        game = HopGame(sceneW, sceneH).also {
+            connect(it)
+            it.best = best
+            it.onOver = { sc -> listener?.onGameOver(sc) }
+        }
+        invalidate()
+    }
+
+    /** Is the world on screen built yet? */
+    internal fun currentWorldReady() = world != null
+
+    fun stopGame() { game = null; invalidate() }
+    val playing get() = game != null
+
     private val sceneDst = RectF()
     private val pixelPaint = Paint() // no FILTER_BITMAP_FLAG: keep the pixels crisp
     private val shadowPaint = Paint().apply { color = 0x6E10142A }
@@ -169,6 +278,7 @@ class AmbientView(context: Context) : View(context) {
     private val playHit = RectF()
     private val nextHit = RectF()
     private val accessHit = RectF()
+    private val clockHit = RectF()
 
     private var blobShaders: Array<RadialGradient> = emptyArray()
     private var blobRadius = 0f
@@ -182,6 +292,8 @@ class AmbientView(context: Context) : View(context) {
     fun setNowPlaying(np: NowPlaying?, access: Boolean) {
         nowPlaying = np
         hasAccess = access
+        val key = if (np == null) "" else np.title + "|" + np.artist
+        if (key != songKey) { songKey = key; if (key.isNotEmpty()) songSerial++ }
         invalidate()
     }
 
@@ -197,14 +309,8 @@ class AmbientView(context: Context) : View(context) {
             sceneScale = max(2, Math.round(min(w, h) / 360f))
             val sw = (w + sceneScale - 1) / sceneScale
             val sh = (h + sceneScale - 1) / sceneScale
-            scene = RoadTripScene(sw, sh).also {
-                it.outsideTempC = outsideTempC
-                it.carSaysDark = carSaysDark
-                it.weather = weather
-                it.windKmh = windKmh
-                it.landscapeOverride = landscape
-                it.onBillboardTap = { listener?.onNext() }
-            }
+            sceneW = sw; sceneH = sh
+            worlds.fill(null); game = null
             sceneBitmap?.recycle()
             sceneBitmap = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
             sceneDst.set(0f, 0f, (sw * sceneScale).toFloat(), (sh * sceneScale).toFloat())
@@ -233,19 +339,20 @@ class AmbientView(context: Context) : View(context) {
         // Layout unit: the width on a portrait screen, but never so big that things overflow.
         val u = min(w, h * 0.62f)
         val now = System.currentTimeMillis()
-        val cal = Calendar.getInstance()
-        val p = palettes[themeIndex]
+        demo?.let { if (now - demoAt > it.seconds * 1000L) demo = null }
+        val cal = Calendar.getInstance().apply { timeInMillis = shownTime(now) }
+        val inWorld = inWorld
+        val p = if (inWorld) worldPalette() else palettes[themeIndex]
 
         canvas.drawColor(p.bg)
-        if (themeIndex == 2) drawAuroraBackground(canvas, w, h, now)
-        if (themeIndex == 3) drawRoadTripBackground(canvas, now, cal)
+        if (inWorld) drawWorldBackground(canvas, now, cal) else if (themeIndex == 2) drawAuroraBackground(canvas, w, h, now)
 
         // Burn-in protection: nudge everything a few pixels each minute.
         val minuteOfDay = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
         val shift = u * 0.012f
         var dx = (sin(minuteOfDay * 1.7) * shift).toFloat()
         var dy = (cos(minuteOfDay * 1.3) * shift).toFloat()
-        if (themeIndex == 3) {
+        if (inWorld) {
             // Stay on the scene's pixel grid.
             dx = Math.round(dx / sceneScale) * sceneScale.toFloat()
             dy = Math.round(dy / sceneScale) * sceneScale.toFloat()
@@ -253,11 +360,11 @@ class AmbientView(context: Context) : View(context) {
 
         canvas.save()
         canvas.translate(dx, dy)
-        when (themeIndex) {
-            0 -> drawMinimal(canvas, w, h, u, cal, p)
-            1 -> drawGauge(canvas, w, h, u, cal, p)
-            2 -> drawAuroraClock(canvas, w, h, u, cal, p)
-            else -> drawPixelClock(canvas, w, h, u, cal, p)
+        when {
+            inWorld -> drawPixelClock(canvas, w, h, u, cal, p)
+            themeIndex == 0 -> drawMinimal(canvas, w, h, u, cal, p)
+            themeIndex == 1 -> drawGauge(canvas, w, h, u, cal, p)
+            else -> drawAuroraClock(canvas, w, h, u, cal, p)
         }
         drawMedia(canvas, w, h, u, p, dx, dy)
         canvas.restore()
@@ -266,11 +373,11 @@ class AmbientView(context: Context) : View(context) {
         drawOverlays(canvas, w, h, u, now, p)
 
         // Minimal only needs a redraw once a second; Gauge and Aurora run at ~30 fps.
-        // Road trip moves the road one scene pixel per frame at 15 fps.
-        val animating = themeIndex != 0 || now < dotsUntil || now < messageUntil
+        // The worlds move the road one scene pixel per frame at 15 fps; the game runs at 30.
+        val animating = inWorld || themeIndex != 0 || now < dotsUntil || now < messageUntil
         val delay = when {
             !animating -> 1000L - (now % 1000L)
-            themeIndex == 3 && now >= dotsUntil && now >= messageUntil -> 66L
+            inWorld && game == null && now >= dotsUntil -> 66L
             else -> 33L
         }
         removeCallbacks(tick)
@@ -400,20 +507,55 @@ class AmbientView(context: Context) : View(context) {
         c.drawText(dateText(cal), w / 2, cy + u * 0.11f, datePaint)
     }
 
-    private fun drawRoadTripBackground(c: Canvas, now: Long, cal: Calendar) {
-        val sc = scene ?: return
+    private fun worldPalette(): Palette {
+        val base = palettes[3]
+        if (look == Look.NORMAL) return base
+        val c = look.text or 0xFF000000.toInt()
+        return Palette(base.bg, c, (c and 0xFFFFFF) or 0xCC000000.toInt(), c, base.card, base.track)
+    }
+
+    private fun drawWorldBackground(c: Canvas, now: Long, cal: Calendar) {
+        val sc = game ?: worldFor(themeIndex) ?: return
         val bmp = sceneBitmap ?: return
+        val d = demo
         val hour = cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60.0 +
             cal.get(Calendar.SECOND) / 3600.0
         // The place's own UTC offset, not the head unit's time zone, which may be left on China.
-        val offsetH = if (sunOffsetH.isNaN()) TimeZone.getDefault().getOffset(now) / 3_600_000.0 else sunOffsetH
+        val real = if (sunOffsetH.isNaN()) TimeZone.getDefault().getOffset(now) / 3_600_000.0 else sunOffsetH
+        val month = cal.get(Calendar.MONTH) + 1
+        // Another date may be on the other side of Egypt's clock change.
+        val offsetH = if (d == null || d.atMs == 0L) real else real + summer(month) - summer(Calendar.getInstance().get(Calendar.MONTH) + 1)
+        // The sky's own moment, in true UTC: the wall clock on screen minus that offset.
+        val wall = cal.timeInMillis + TimeZone.getDefault().getOffset(cal.timeInMillis)
+        sc.skyMs = wall - (offsetH * 3_600_000).toLong()
+
         sc.musicPlaying = nowPlaying?.isPlaying == true
+        sc.songSerial = songSerial
         sc.albumArt = artPixels(nowPlaying?.art)
-        sc.prayerAge = prayerAge
-        sc.placeName = placeName
-        sc.placeAge = if (placeName == null) Double.NaN else (now - placeAtMs) / 1000.0
+        sc.outsideTempC = outsideTempC
+        sc.carSaysDark = carSaysDark
+        sc.weather = d?.weather ?: weather
+        sc.windKmh = windKmh
+        sc.latitude = if (d == null || d.lat.isNaN()) skyLat else d.lat
+        sc.longitude = if (d == null || d.lon.isNaN()) skyLon else d.lon
+        sc.prayerAge = if (d != null && !d.maghribAge.isNaN()) d.maghribAge + (now - demoAt) / 1000.0 else prayerAge
+        sc.maghribAge = if (d != null && !d.maghribAge.isNaN()) d.maghribAge + (now - demoAt) / 1000.0 else maghribAge
+        sc.forceFestival = d?.festival
+        sc.personalSign = personalSign
+        sc.look = look
+        sc.carPaint = carPaint
+        sc.cargo = cargo
+        sc.passenger = passenger
+        sc.carDust = carDust
+        if (sc is RoadTripScene) {
+            sc.landscapeOverride = if (d != null && d.landscape >= 0) d.landscape else landscape
+            sc.tourKm = if (roadFollowsTour && (d == null || d.landscape < 0) && game == null) tourKm else Double.NaN
+            sc.placeName = placeName
+            sc.placeAge = if (placeName == null) Double.NaN else (now - placeAtMs) / 1000.0
+        }
+        if (sc is MapWorld) { sc.tourKm = tourKm; sc.hereLat = hereLat; sc.hereLon = hereLon; sc.pins = pins }
         val k = car
-        if (k != null) {
+        if (k != null && game == null) {
             // In Park the scene keeps driving; in gear it follows the car and stops when it stops.
             sc.carSpeedKmh = if (k.gear == dev.carapps.car.CarDecode.Gear.P) Float.NaN else k.speedKmh
             sc.brakeOn = k.brake
@@ -428,13 +570,24 @@ class AmbientView(context: Context) : View(context) {
             sc.windowRear = k.windowRear
             sc.horn = k.horn
         }
+        if (d != null && !demoStarted && demoReady(sc)) { demoStarted = true; d.start(sc) }
         sc.render(
             now, hour, cal.get(Calendar.DAY_OF_YEAR), offsetH, cal.get(Calendar.DAY_OF_WEEK),
-            cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH),
+            cal.get(Calendar.YEAR), month, cal.get(Calendar.DAY_OF_MONTH),
         )
         bmp.setPixels(sc.pixels, 0, sc.w, 0, 0, sc.w, sc.h)
         c.drawBitmap(bmp, null, sceneDst, pixelPaint)
     }
+
+    private fun summer(month: Int) = if (month in 5..10) 1 else 0
+
+    /** A demo's own event waits for the first frame drawn, so that it starts in full view. */
+    private var demoFrames = 0
+    private fun demoReady(sc: PixelWorld): Boolean { demoFrames++; return (sc.pixels[0] != 0 && demoFrames > 2).also { if (it) demoFrames = 0 } }
+
+    /** Counts songs, so the worlds can greet a new one. */
+    private var songSerial = 0
+    private var songKey = ""
 
     private var artSource: Bitmap? = null
     private var artCache: IntArray? = null
@@ -460,7 +613,8 @@ class AmbientView(context: Context) : View(context) {
         val s = sceneScale
         // Each font pixel is a whole number of scene pixels, so the clock sits on the same grid.
         val block = max(1, Math.round(u * 0.03f / s)) * s
-        val text = timeText(cal)
+        val g = game
+        val text = g?.score?.toString() ?: timeText(cal)
         val tw = PixelFont.width(text) * block
         val x0 = ((w - tw) / 2f / s).toInt() * s.toFloat()
         val y0 = (h * 0.21f / s).toInt() * s.toFloat()
@@ -475,19 +629,21 @@ class AmbientView(context: Context) : View(context) {
         }
 
         datePaint.typeface = medium
-        datePaint.color = 0xEEFFFFFF.toInt()
+        clockHit.set(x0, y0, x0 + tw, y0 + PixelFont.HEIGHT * b)
+        datePaint.color = if (look == Look.NORMAL) 0xEEFFFFFF.toInt() else p.text
         datePaint.textSize = u * 0.04f
         datePaint.setShadowLayer(1f, s / 2f, s / 2f, 0x99101428.toInt())
         val temp = outsideTempC
-        val sb = StringBuilder(dateText(cal))
-        if (!temp.isNaN()) sb.append("  ·  ").append(Math.round(temp)).append("°")
-        if (weather != Weather.CLEAR || weatherSource.isNotEmpty()) sb.append("  ").append(weather.label)
+        val weather = demo?.weather ?: weather
+        val sb = StringBuilder(if (g != null) "Best ${g.best}  ·  Hold to stop" else dateText(cal))
+        if (g == null && !temp.isNaN()) sb.append("  ·  ").append(Math.round(temp)).append("°")
+        if (g == null && (weather != Weather.CLEAR || weatherSource.isNotEmpty())) sb.append("  ").append(weather.label)
         val date = sb.toString()
         c.drawText(date, w / 2, y0 + PixelFont.HEIGHT * b + u * 0.08f, datePaint)
-        if (infoLine.isNotEmpty()) {
+        if (infoLine.isNotEmpty() && g == null && demo == null) {
             datePaint.typeface = light
             datePaint.textSize = u * 0.033f
-            datePaint.color = 0xDDFFFFFF.toInt()
+            datePaint.color = if (look == Look.NORMAL) 0xDDFFFFFF.toInt() else p.sub
             c.drawText(infoLine, w / 2, y0 + PixelFont.HEIGHT * b + u * 0.135f, datePaint)
         }
         datePaint.clearShadowLayer()
@@ -500,7 +656,8 @@ class AmbientView(context: Context) : View(context) {
         playHit.setEmpty()
         nextHit.setEmpty()
         accessHit.setEmpty()
-        val top = h * if (themeIndex == 3) 0.705f else 0.66f
+        if (game != null) return
+        val top = h * if (inWorld) 0.705f else 0.66f
 
         if (!hasAccess) {
             smallPaint.textAlign = Paint.Align.CENTER
@@ -717,43 +874,51 @@ class AmbientView(context: Context) : View(context) {
     private fun onControl(x: Float, y: Float): Boolean =
         playHit.contains(x, y) || prevHit.contains(x, y) || nextHit.contains(x, y) || accessHit.contains(x, y)
 
-    // Road trip handles touches itself, so taps are instant (no waiting to rule out a double
-    // tap) and the scene can be played with: tap things, swipe the road for a burst of speed.
+    // The worlds handle touches themselves, so taps are instant (no waiting to rule out a double
+    // tap) and the scene can be played with: tap things, swipe the road for a burst of speed,
+    // rub the car clean, tap the clock to watch the day go by.
     private var downX = 0f
     private var downY = 0f
-    private var downTime = 0L
     private var longPressed = false
+    private var rubbing = false
     private val longPress = Runnable {
         longPressed = true
-        listener?.onOpenSettings()
+        if (game != null) stopGame() else listener?.onOpenSettings()
     }
 
-    private fun roadTripTouch(e: MotionEvent): Boolean {
+    private fun worldTouch(e: MotionEvent): Boolean {
         val slop = width * 0.03f
+        val sc = world
+        val x = e.x / sceneScale
+        val y = e.y / sceneScale
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = e.x; downY = e.y; downTime = System.currentTimeMillis()
+                downX = e.x; downY = e.y
                 longPressed = false
+                rubbing = false
                 postDelayed(longPress, 650L)
+                // In the game every moment counts, so it hops on the way down.
+                (sc as? HopGame)?.press()
             }
-            MotionEvent.ACTION_MOVE -> if (abs(e.x - downX) > slop || abs(e.y - downY) > slop) removeCallbacks(longPress)
+            MotionEvent.ACTION_MOVE -> if (abs(e.x - downX) > slop || abs(e.y - downY) > slop) {
+                removeCallbacks(longPress)
+                if (sc != null && game == null && (rubbing || sc.onCar(downX / sceneScale, downY / sceneScale))) {
+                    rubbing = true
+                    if (sc.onCar(x, y)) sc.rubCar(x, y)
+                }
+            }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(longPress)
-                if (longPressed) return true
+                if (longPressed || rubbing || game != null) return true
                 val dx = e.x - downX
                 val dy = e.y - downY
-                if (abs(dx) < slop && abs(dy) < slop) {
-                    if (!controlTap(e.x, e.y)) {
-                        scene?.tap(e.x / sceneScale, e.y / sceneScale)
+                when {
+                    abs(dx) < slop && abs(dy) < slop -> if (!controlTap(e.x, e.y)) {
+                        if (clockHit.contains(e.x, e.y)) { if (demo != null) demo = null else playDay() } else sc?.tap(x, y)
                         invalidate()
                     }
-                } else {
-                    val sc = scene
-                    if (sc != null && abs(dx) > abs(dy) && sc.isRoad(downY / sceneScale)) {
-                        sc.swipe(dx / sceneScale)
-                    } else {
-                        themeSwipe(dx, dy)
-                    }
+                    sc != null && abs(dx) > abs(dy) && sc.isRoad(downY / sceneScale) -> sc.swipe(dx / sceneScale)
+                    else -> themeSwipe(dx, dy)
                 }
             }
             MotionEvent.ACTION_CANCEL -> removeCallbacks(longPress)
@@ -763,7 +928,7 @@ class AmbientView(context: Context) : View(context) {
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean =
-        if (themeIndex == 3) roadTripTouch(event) else gestures.onTouchEvent(event) || super.onTouchEvent(event)
+        if (inWorld) worldTouch(event) else gestures.onTouchEvent(event) || super.onTouchEvent(event)
 
     // ---------- Helpers ----------
 
@@ -778,7 +943,14 @@ class AmbientView(context: Context) : View(context) {
         TextUtils.ellipsize(text, paint, maxWidth, TextUtils.TruncateAt.END).toString()
 
     companion object {
-        const val THEME_COUNT = 4
-        private val THEME_NAMES = arrayOf("Minimal", "Gauge", "Aurora", "Road trip")
+        const val FIRST_WORLD = 3
+        const val ROAD = 3
+        const val ROOF = 4
+        const val CAMP = 5
+        const val REEF = 6
+        const val MOON = 7
+        const val MAP = 8
+        const val THEME_COUNT = 9
+        val THEME_NAMES = arrayOf("Minimal", "Gauge", "Aurora", "Road trip", "Cairo rooftop", "Desert camp", "Red Sea", "On the moon", "Map of Egypt")
     }
 }

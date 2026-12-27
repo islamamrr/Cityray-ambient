@@ -1,0 +1,339 @@
+package dev.carapps.ambient
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.SharedPreferences
+import android.widget.ArrayAdapter
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.Spinner
+import android.widget.Toast
+import dev.carapps.ambient.scene.Cargo
+import dev.carapps.ambient.scene.Festival
+import dev.carapps.ambient.scene.GrandTour
+import dev.carapps.ambient.scene.Look
+import dev.carapps.ambient.scene.Paints
+import dev.carapps.ambient.scene.Passenger
+import dev.carapps.ambient.scene.PixelWorld
+import dev.carapps.ambient.scene.RoadTripScene
+import dev.carapps.ambient.scene.Seasons
+import dev.carapps.ambient.scene.Spotter
+import dev.carapps.ambient.scene.Weather
+import dev.carapps.ambient.scene.autoCargo
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * The playful side of the app and its settings: worlds and looks, what the car wears, special
+ * days, the grand tour, the spotter's album, the little game and the "show me" list.
+ * Everything is kept in [prefs]; [apply] hands it to the view.
+ */
+class Extras(private val activity: Activity, private val prefs: SharedPreferences, private val ambient: AmbientView) {
+
+    /** Is the car standing still, as far as we know? */
+    var parked: () -> Boolean = { true }
+
+    private fun today(): LocalDate = LocalDate.now()
+
+    // ---------- Settings to view ----------
+
+    fun apply() {
+        Seasons.hijriShift = prefs.getInt("hijri_shift", 0)
+        ambient.look = Look.entries.getOrElse(prefs.getInt("look", 0)) { Look.NORMAL }
+        ambient.carPaint = prefs.getInt("paint", 0)
+        ambient.passenger = Passenger.entries.getOrElse(prefs.getInt("passenger", 0)) { Passenger.NONE }
+        val day = today()
+        val mine = days().firstOrNull { it.month == day.monthValue && it.day == day.dayOfMonth }
+        ambient.personalSign = mine?.sign()
+        val cargo = prefs.getInt("cargo", -1)
+        val festival = if (mine != null) Festival.PERSONAL else Seasons.on(day.year, day.monthValue, day.dayOfMonth)
+        ambient.cargo = if (cargo < 0) autoCargo(day, festival) else Cargo.entries.getOrElse(cargo) { Cargo.NONE }
+        ambient.carDust = if (prefs.getBoolean("dust_on", true)) prefs.getFloat("dust", 0f) else 0f
+        ambient.tourKm = tourKm
+        ambient.roadFollowsTour = prefs.getBoolean("tour_road", false)
+        changeWorldIfDue(day)
+    }
+
+    /** With "a new world every day" (or hour) on, moves to the next one when its time comes. */
+    private fun changeWorldIfDue(day: LocalDate) {
+        val mode = prefs.getInt("world_auto", 0)
+        if (mode == 0 || ambient.playing || ambient.themeIndex < AmbientView.FIRST_WORLD) return
+        val slot = if (mode == 1) day.toEpochDay() else System.currentTimeMillis() / 3_600_000L
+        if (prefs.getLong("world_slot", -1L) == slot) return
+        val first = prefs.getLong("world_slot", -1L) == -1L
+        prefs.edit().putLong("world_slot", slot).apply()
+        if (first) return
+        val n = AmbientView.THEME_COUNT - AmbientView.FIRST_WORLD
+        setWorld(AmbientView.FIRST_WORLD + (ambient.themeIndex - AmbientView.FIRST_WORLD + 1) % n)
+    }
+
+    private fun setWorld(theme: Int) {
+        ambient.themeIndex = theme
+        prefs.edit().putInt("theme", theme).apply()
+    }
+
+    // ---------- Driving ----------
+
+    private var tourKm = prefs.getFloat("tour_km", 0f).toDouble()
+    private var unsavedKm = 0.0
+
+    /** Called with every bit of road the car covers. */
+    fun onDrive(km: Double) {
+        if (km <= 0 || km > 1500) return
+        val before = tourKm
+        tourKm += km * prefs.getInt("tour_rate", 1)
+        ambient.tourKm = tourKm
+        GrandTour.reached(before, tourKm).lastOrNull()?.let { i ->
+            val name = GrandTour.stops[i].name
+            prefs.edit().putString("stamp_$name", prefs.getString("stamp_$name", null) ?: stampDate()).apply()
+            ambient.flashMessage("Grand tour: you reached ${pretty(name)}", 7000)
+        }
+        // A thousand dry kilometres make a properly dusty car; a dust storm does it sooner, rain washes it.
+        val w = ambient.weather
+        val dust = prefs.getFloat("dust", 0f)
+        val change = when { w.rain > 0.5f -> -km / 25; w.wet -> -km / 60; w.dust > 0f -> km / 80; else -> km / 1000 }
+        val now = (dust + change).coerceIn(0.0, 1.0).toFloat()
+        unsavedKm += km
+        if (unsavedKm > 0.2) {
+            unsavedKm = 0.0
+            prefs.edit().putFloat("tour_km", tourKm.toFloat()).putFloat("dust", now).apply()
+        } else prefs.edit().putFloat("dust", now).apply()
+        if (prefs.getBoolean("dust_on", true)) ambient.carDust = now
+    }
+
+    fun wiped(dust: Float) = prefs.edit().putFloat("dust", dust).apply()
+
+    // ---------- Album ----------
+
+    private fun stampDate() = today().format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US))
+
+    fun spotted(key: String) {
+        val s = Spotter.of(key) ?: return
+        if (prefs.contains("spot_$key")) return
+        prefs.edit().putString("spot_$key", stampDate()).apply()
+        if (prefs.getBoolean("spot_notes", true)) ambient.flashMessage("New in the album: ${s.title}  (${found()} of ${Spotter.all.size})", 5000)
+    }
+
+    private fun found() = Spotter.all.count { prefs.contains("spot_${it.key}") }
+
+    fun showAlbum() {
+        val pages = Spotter.pages
+        val rows = pages.map { p -> "${p.title}: ${p.items.count { prefs.contains("spot_${it.key}") }} of ${p.items.size}" } +
+            "Towns on the grand tour: ${towns().count { prefs.contains("stamp_$it") }} of ${towns().size}" +
+            ("Tell me about new finds: " + if (prefs.getBoolean("spot_notes", true)) "On" else "Off")
+        list("Spotter's album: ${found()} of ${Spotter.all.size}", rows) { which ->
+            when {
+                which < pages.size -> text(pages[which].title, pages[which].items.joinToString("\n") { i ->
+                    val on = prefs.getString("spot_${i.key}", null)
+                    if (on != null) "★  ${i.title}   ($on)" else "☆  ???   ${i.hint}"
+                }) { showAlbum() }
+                which == pages.size -> text("Towns", towns().joinToString("\n") { t -> prefs.getString("stamp_$t", null)?.let { "★  ${pretty(t)}   ($it)" } ?: "☆  ${pretty(t)}" }) { showAlbum() }
+                else -> { prefs.edit().putBoolean("spot_notes", !prefs.getBoolean("spot_notes", true)).apply(); showAlbum() }
+            }
+        }
+    }
+
+    private fun towns() = GrandTour.stops.map { it.name }.distinct()
+    private fun pretty(name: String) = name.lowercase(Locale.US).split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+
+    // ---------- Grand tour ----------
+
+    fun showTour() {
+        val p = GrandTour.at(tourKm)
+        val rate = prefs.getInt("tour_rate", 1)
+        val rows = listOf(
+            "See it on the map",
+            "1 km of driving counts as: $rate km",
+            "Road trip follows the tour: " + if (prefs.getBoolean("tour_road", false)) "On" else "Off",
+            "Start again from Cairo",
+        )
+        list("${pretty(p.from.name)} to ${pretty(p.next.name)}, ${Math.ceil(p.left).toInt()} km to go", rows) { which ->
+            when (which) {
+                0 -> setWorld(AmbientView.MAP)
+                1 -> { val o = intArrayOf(1, 5, 10, 25); prefs.edit().putInt("tour_rate", o[(o.indexOf(rate) + 1) % o.size]).apply(); showTour() }
+                2 -> { prefs.edit().putBoolean("tour_road", !prefs.getBoolean("tour_road", false)).apply(); apply(); showTour() }
+                3 -> dialog().setTitle("Start the tour again?").setMessage("The kilometres go back to zero. Your town stamps stay.")
+                    .setPositiveButton("Start again") { _, _ -> tourKm = 0.0; prefs.edit().putFloat("tour_km", 0f).apply(); apply() }
+                    .setNegativeButton("Keep going", null).show()
+            }
+        }
+    }
+
+    // ---------- Worlds and looks ----------
+
+    fun showWorlds() {
+        val auto = arrayOf("Only when I swipe", "A new one every day", "A new one every hour")
+        val mode = prefs.getInt("world_auto", 0).coerceIn(0, 2)
+        val names = AmbientView.THEME_NAMES.mapIndexed { i, n -> if (i == ambient.themeIndex) "$n  ✓" else n }
+        val land = prefs.getInt("landscape", -1)
+        val rows = names + ("Change world: " + auto[mode]) +
+            ("Road trip landscape: " + if (land < 0) "Changing every 10 minutes" else RoadTripScene.LANDSCAPE_NAMES[land]) +
+            ("Colours: " + ambient.look.label)
+        list("Worlds and looks", rows) { which ->
+            when (which - names.size) {
+                0 -> { prefs.edit().putInt("world_auto", (mode + 1) % 3).putLong("world_slot", -1L).apply(); apply(); showWorlds() }
+                1 -> choose("Road trip landscape", listOf("Changing every 10 minutes") + RoadTripScene.LANDSCAPE_NAMES, land + 1) {
+                    prefs.edit().putInt("landscape", it - 1).apply(); ambient.landscape = it - 1
+                }
+                2 -> choose("Colours", Look.entries.map { it.label }, ambient.look.ordinal) { prefs.edit().putInt("look", it).apply(); apply() }
+                else -> setWorld(which)
+            }
+        }
+    }
+
+    // ---------- The car ----------
+
+    fun showCar() {
+        val cargo = prefs.getInt("cargo", -1)
+        val dustOn = prefs.getBoolean("dust_on", true)
+        val rows = listOf(
+            "Colour: ${Paints.names.getOrElse(ambient.carPaint) { Paints.names[0] }}",
+            "On the roof: " + if (cargo < 0) "Goes with the season" else Cargo.entries[cargo].label,
+            "Riding along: ${ambient.passenger.label}",
+            "Gathers dust as I drive: " + if (dustOn) "On (${Math.round(prefs.getFloat("dust", 0f) * 100)}% dusty)" else "Off",
+            "Wash it now",
+        )
+        list("My car", rows) { which ->
+            when (which) {
+                0 -> choose("Colour", Paints.names.toList(), ambient.carPaint) { prefs.edit().putInt("paint", it).apply(); apply() }
+                1 -> choose("On the roof", listOf("Goes with the season") + Cargo.entries.map { it.label }, cargo + 1) { prefs.edit().putInt("cargo", it - 1).apply(); apply() }
+                2 -> choose("Riding along", Passenger.entries.map { it.label }, ambient.passenger.ordinal) { prefs.edit().putInt("passenger", it).apply(); apply() }
+                3 -> { prefs.edit().putBoolean("dust_on", !dustOn).apply(); apply(); showCar() }
+                4 -> { wiped(0f); apply(); toast("Clean. You can also rub the car with a finger.") }
+            }
+        }
+    }
+
+    // ---------- Special days ----------
+
+    private class Day(val name: String, val day: Int, val month: Int) {
+        /** The little sign font only knows Latin letters. */
+        fun sign() = name.uppercase(Locale.US).filter { it in 'A'..'Z' || it in '0'..'9' || it in " !?.-'&" }.trim().take(26).ifEmpty { "A SPECIAL DAY" }
+    }
+
+    private fun days(): List<Day> = prefs.getString("special_days", "")!!.split('\n').mapNotNull { l ->
+        val f = l.split('\t')
+        if (f.size == 3) runCatching { Day(f[0], f[1].toInt(), f[2].toInt()) }.getOrNull() else null
+    }
+
+    private fun save(list: List<Day>) {
+        prefs.edit().putString("special_days", list.joinToString("\n") { "${it.name}\t${it.day}\t${it.month}" }).apply()
+        apply()
+    }
+
+    fun showDays() {
+        val mine = days()
+        val shift = prefs.getInt("hijri_shift", 0)
+        val soon = Seasons.upcoming(today()).take(6).joinToString("\n") { (f, d) -> "${f.label}: " + if (d == 0L) "today" else if (d == 1L) "tomorrow" else "in $d days" }
+        val rows = listOf("Coming up", "Add a day of my own", "Islamic dates: " + when (shift) { 0 -> "as calculated"; 1 -> "one day later"; else -> "one day earlier" }) + mine.map { "${it.name}: ${it.day}/${it.month}  (tap to remove)" }
+        list("Special days", rows) { which ->
+            when (which) {
+                0 -> text("Coming up", soon) { showDays() }
+                1 -> addDay()
+                2 -> { prefs.edit().putInt("hijri_shift", if (shift == 0) 1 else if (shift == 1) -1 else 0).apply(); apply(); showDays() }
+                else -> { val d = mine[which - 3]; dialog().setTitle("Remove ${d.name}?").setPositiveButton("Remove") { _, _ -> save(mine - d); showDays() }.setNegativeButton("Keep", null).show() }
+            }
+        }
+    }
+
+    private fun addDay() {
+        val name = EditText(activity).apply { hint = "What the sign says, e.g. Happy birthday Mum"; setSingleLine() }
+        fun pick(items: List<String>, at: Int) = Spinner(activity).apply { adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, items); setSelection(at) }
+        val now = today()
+        val day = pick((1..31).map { it.toString() }, now.dayOfMonth - 1)
+        val month = pick(java.time.Month.entries.map { it.getDisplayName(java.time.format.TextStyle.FULL, Locale.US) }, now.monthValue - 1)
+        val box = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0); addView(name); addView(day); addView(month) }
+        dialog().setTitle("A day of my own").setMessage("Balloons, fireworks and a sign by the road, every year. The sign uses English letters.").setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                val n = name.text.toString().replace('\t', ' ').replace('\n', ' ').trim().ifEmpty { "A special day" }
+                save(days() + Day(n, day.selectedItemPosition + 1, month.selectedItemPosition + 1)); showDays()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    // ---------- Game ----------
+
+    fun playGame() {
+        if (!parked()) { toast("Only when the car is standing still."); return }
+        ambient.startGame(prefs.getInt("hop_best", 0))
+    }
+
+    fun gameOver(score: Int) { if (score > prefs.getInt("hop_best", 0)) prefs.edit().putInt("hop_best", score).apply() }
+
+    // ---------- Show me ----------
+
+    private fun at(y: Int, m: Int, d: Int, hour: Double): Long =
+        LocalDateTime.of(y, m, d, 0, 0).plusSeconds((hour * 3600).toLong()).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    private fun todayAt(hour: Double) = today().let { at(it.year, it.monthValue, it.dayOfMonth, hour) }
+
+    fun showMe() = list("Show me…", listOf("One whole day in 40 seconds", "A weather", "A special day", "Something in the sky", "An easter egg", "A landscape")) { which ->
+        when (which) {
+            0 -> ambient.playDay()
+            1 -> list("A weather", Weather.entries.map { it.label }) { ambient.show(AmbientView.Demo(Weather.entries[it].label, weather = Weather.entries[it])) }
+            2 -> showFestival()
+            3 -> showSky()
+            4 -> list("An easter egg", RoadTripScene.EGG_NAMES.toList()) { k ->
+                setWorld(AmbientView.ROAD)
+                val at = when (RoadTripScene.EGG_NIGHT[k]) { 1 -> todayAt(21.0); 0 -> todayAt(11.0); else -> 0L }
+                ambient.show(AmbientView.Demo(RoadTripScene.EGG_NAMES[k], atMs = at, landscape = RoadTripScene.EGG_LAND[k], weather = Weather.CLEAR) { (it as? RoadTripScene)?.summonEgg(k) })
+            }
+            5 -> list("A landscape", RoadTripScene.LANDSCAPE_NAMES.toList()) { k -> setWorld(AmbientView.ROAD); ambient.show(AmbientView.Demo(RoadTripScene.LANDSCAPE_NAMES[k], landscape = k, seconds = 90)) }
+        }
+    }
+
+    private fun showFestival() = list("A special day", Festival.entries.map { it.label }) { k ->
+        val f = Festival.entries[k]
+        val y = today().year
+        if (ambient.themeIndex !in intArrayOf(AmbientView.ROAD, AmbientView.ROOF, AmbientView.CAMP)) setWorld(AmbientView.ROAD)
+        ambient.show(when (f) {
+            Festival.NEW_YEAR -> AmbientView.Demo("Midnight, 1 January", atMs = at(y + 1, 1, 1, 0.02), festival = f, landscape = RoadTripScene.CITY, weather = Weather.CLEAR)
+            Festival.RAMADAN -> AmbientView.Demo("Iftar in Ramadan", atMs = todayAt(17.6), festival = f, landscape = RoadTripScene.OLD_CAIRO, maghribAge = 0.0, seconds = 70)
+            Festival.OCTOBER -> AmbientView.Demo(f.label, atMs = at(y, 10, 6, 11.0), festival = f, landscape = RoadTripScene.CANAL, weather = Weather.CLEAR)
+            Festival.SHAM -> AmbientView.Demo(f.label, atMs = at(y, 4, 20, 12.0), festival = f, landscape = RoadTripScene.DELTA)
+            Festival.MOULID -> AmbientView.Demo(f.label, atMs = todayAt(20.0), festival = f, landscape = RoadTripScene.OLD_CAIRO)
+            Festival.EID_ADHA -> AmbientView.Demo(f.label, festival = f, landscape = RoadTripScene.DELTA)
+            else -> AmbientView.Demo(f.label, festival = f)
+        })
+    }
+
+    private fun showSky() {
+        val events = PixelWorld.SKY_NAMES.toList()
+        list("Something in the sky", listOf("The total solar eclipse of 2 August 2027, from Luxor", "The same eclipse, from Cairo", "A red moon (31 December 2028)", "The Perseids (12 August)") + events) { which ->
+            setWorld(AmbientView.ROAD)
+            ambient.show(when (which) {
+                0 -> AmbientView.Demo("2 August 2027, Luxor", 60, at(2027, 8, 2, 12.5), 60.0, Weather.CLEAR, landscape = RoadTripScene.NILE, lat = 25.7, lon = 32.64)
+                1 -> AmbientView.Demo("2 August 2027, Cairo", 60, at(2027, 8, 2, 12.0), 120.0, Weather.CLEAR, landscape = RoadTripScene.CITY, lat = 30.04, lon = 31.24)
+                2 -> AmbientView.Demo("31 December 2028", 60, at(2028, 12, 31, 17.6), 120.0, Weather.CLEAR, landscape = RoadTripScene.COAST)
+                3 -> AmbientView.Demo("The Perseids", 60, at(2027, 8, 12, 23.0), 1.0, Weather.CLEAR, landscape = RoadTripScene.WHITE_DESERT)
+                else -> {
+                    val k = which - 4
+                    val night = k in intArrayOf(0, 1, 6)
+                    AmbientView.Demo(events[k], 60, todayAt(if (night) 21.5 else if (k == 5) sunsetish() else 11.0), 1.0, Weather.CLEAR) { it.summonSky(k) }
+                }
+            })
+        }
+    }
+
+    /** Roughly when dusk falls this month in Egypt, for the bats. */
+    private fun sunsetish() = if (today().monthValue in 5..9) 19.2 else 17.5
+
+    // ---------- Dialogs ----------
+
+    private fun dialog() = AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+    private fun toast(s: String) = Toast.makeText(activity, s, Toast.LENGTH_LONG).show()
+
+    private fun list(title: String, rows: List<String>, onPick: (Int) -> Unit) {
+        dialog().setTitle(title).setItems(rows.toTypedArray()) { _, w -> onPick(w) }.setNegativeButton("Close", null).show()
+    }
+
+    private fun choose(title: String, rows: List<String>, current: Int, onPick: (Int) -> Unit) {
+        dialog().setTitle(title).setSingleChoiceItems(rows.toTypedArray(), current) { d, w -> onPick(w); d.dismiss() }.show()
+    }
+
+    private fun text(title: String, body: String, back: () -> Unit) {
+        dialog().setTitle(title).setMessage(body).setPositiveButton("Back") { _, _ -> back() }.setNegativeButton("Close", null).show()
+    }
+}

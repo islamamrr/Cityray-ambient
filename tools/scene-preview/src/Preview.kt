@@ -100,7 +100,7 @@ fun crop(img: BufferedImage, file: File) {
 
 fun main(args: Array<String>) {
     val out = File(args.getOrElse(0) { "out" }); out.mkdirs()
-    when (args.getOrNull(1)) { "lands" -> { lands(out); return }; "carkit" -> { carKit(out); return }; "looks" -> { looks(out); return } ; "planets" -> { checkPlanets(); return }; "roof" -> { roofs(out); return }; "camp" -> { camps(out); return }; "reef" -> { reefs(out); return }; "moon" -> { moons(out); return }; "map" -> { maps(out); return }; "skies" -> { skies(out); return } }
+    when (args.getOrNull(1)) { "lands" -> { lands(out); return }; "carkit" -> { carKit(out); return }; "looks" -> { looks(out); return } ; "planets" -> { checkPlanets(); return }; "roof" -> { roofs(out); return }; "camp" -> { camps(out); return }; "reef" -> { reefs(out); return }; "moon" -> { moons(out); return }; "map" -> { maps(out); return }; "speed" -> { speed(); return }; "skies" -> { skies(out); return } }
     if (args.getOrNull(1) == "car") { carShots(out); return }
     if (args.getOrNull(1) == "landmarks") { landmarks(out, args.getOrNull(2)?.toDouble() ?: 15.5); return }
     val base = 1_765_000_000_000L

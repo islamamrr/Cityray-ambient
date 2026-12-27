@@ -1,0 +1,78 @@
+package dev.carapps.ambient
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.MotionEvent
+import dev.carapps.ambient.scene.*
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.*
+import org.robolectric.annotation.*
+import org.robolectric.shadows.ShadowLooper
+import java.io.File
+
+/**
+ * Runs the real view and the real activity on Android 11 (Robolectric): draws every world, touches
+ * things, and opens every row of every settings menu. Screenshots go to app/build/shots.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30], manifest = Config.NONE)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class AppTest {
+    private val out = File("build/shots").apply { mkdirs() }
+
+    private fun shot(v: AmbientView, name: String) {
+        val b = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888)
+        repeat(4) { v.draw(Canvas(b)); Thread.sleep(30) }
+        File(out, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+    private fun ready(v: AmbientView) { repeat(60) { v.draw(Canvas(Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888))); Thread.sleep(50); ShadowLooper.idleMainLooper() } }
+    private fun touch(v: AmbientView, vararg p: Pair<Float, Float>) {
+        val t0 = System.currentTimeMillis()
+        p.forEachIndexed { i, (x, y) -> v.onTouchEvent(MotionEvent.obtain(t0, t0 + i * 16, if (i == 0) 0 else if (i == p.size - 1) 1 else 2, x, y, 0)) }
+    }
+
+    @Test fun worlds() {
+        val v = AmbientView(RuntimeEnvironment.getApplication())
+        v.layout(0, 0, 1080, 1920)
+        val seen = ArrayList<String>(); var wiped = 0; var over = -1
+        v.listener = object : AmbientView.Listener {
+            override fun onThemeChanged(theme: Int) {}; override fun onDimChanged(dimmed: Boolean) {}; override fun onPlayPause() { println("PLAYPAUSE") }
+            override fun onNext() {}; override fun onPrevious() {}; override fun onRequestAccess() {}; override fun onOpenSettings() {}
+            override fun onSpotted(key: String) { seen += key }; override fun onCarWiped(dust: Float) { wiped++ }; override fun onGameOver(score: Int) { over = score }
+        }
+        val art = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFCC6644.toInt()) }
+        v.setNowPlaying(NowPlaying(title = "Nour El Ein", artist = "Amr Diab", art = art, isPlaying = true, appLabel = "Music"), true)
+        v.outsideTempC = 17f; v.infoLine = "Asr 14:42  ·  Trip 23.4 km"; v.tourKm = 900.0; v.carDust = 0.9f
+        for (th in 3..8) { v.themeIndex = th; val a = System.nanoTime(); ready(v); shot(v, AmbientView.THEME_NAMES[th].replace(' ', '-')); assertTrue(AmbientView.THEME_NAMES[th] + " draws", v.currentWorldReady()) }
+        // Rub the car on the road trip.
+        v.themeIndex = 3; ready(v)
+        touch(v, *(0..12).map { (240f + it * 12) to 1205f + (it % 2) * 12 }.toTypedArray()); println("wiped $wiped, dust ${v.carDust}"); assertTrue("rubbing cleans the car", wiped > 0)
+        // Tap the clock: the day plays.
+        touch(v, 540f to 450f, 540f to 450f); Thread.sleep(6000); shot(v, "daylapse")
+        touch(v, 540f to 450f, 540f to 450f)
+        v.show(AmbientView.Demo("Luxor", 60, java.time.LocalDateTime.of(2027, 8, 2, 13, 2).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), 1.0, Weather.CLEAR, landscape = 1, lat = 25.7, lon = 32.64)); ready(v); shot(v, "eclipse")
+        v.show(AmbientView.Demo("Duck", 60, landscape = 1) { (it as RoadTripScene).summonEgg(11) }); ready(v); shot(v, "duck")
+        v.look = Look.NEON; shot(v, "neon"); v.look = Look.NORMAL
+        v.startGame(3); repeat(400) { i -> v.draw(Canvas(Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888))); Thread.sleep(8); if (i % 90 == 0) touch(v, 500f to 900f, 500f to 900f); if (i == 200) shot(v, "game") }
+        println("over $over  seen $seen"); assertTrue("seen something", seen.isNotEmpty()); v.stopGame(); shot(v, "after")
+    }
+
+    @Test fun activity() {
+        val c = Robolectric.buildActivity(MainActivity::class.java)
+        c.setup(); ShadowLooper.idleMainLooper()
+        val a = c.get()
+        val f = MainActivity::class.java.getDeclaredField("extras").apply { isAccessible = true }.get(a) as Extras
+        fun dlg() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        fun rows(): List<String> { val l = dlg().listView ?: return listOf("(text) " + Shadows.shadowOf(dlg()).message); return (0 until l.adapter.count).map { l.adapter.getItem(it).toString() } }
+        for ((n, m) in listOf("worlds" to f::showWorlds, "car" to f::showCar, "tour" to f::showTour, "album" to f::showAlbum, "days" to f::showDays, "me" to f::showMe)) { m(); println("$n: ${Shadows.shadowOf(dlg()).title} -> ${rows()}") }
+        // Every row of the top menu and of each submenu opens without a crash.
+        val top = MainActivity::class.java.getDeclaredMethod("showSettings").apply { isAccessible = true }
+        top.invoke(a); val n = rows().size; println("top: ${rows()}")
+        for (i in 0 until n) { top.invoke(a); Shadows.shadowOf(dlg()).clickOnItem(i); ShadowLooper.idleMainLooper(); println("  $i -> ${runCatching { Shadows.shadowOf(dlg()).title }.getOrNull()} ${runCatching { rows().size }.getOrNull()}") }
+        for (m in listOf(f::showWorlds, f::showCar, f::showTour, f::showAlbum, f::showDays, f::showMe)) { m(); val k = rows().size; for (i in 0 until k) { m(); Shadows.shadowOf(dlg()).clickOnItem(i); ShadowLooper.idleMainLooper() } }
+        f.showMe(); for (g in 1..5) { f.showMe(); Shadows.shadowOf(dlg()).clickOnItem(g); val k = rows().size; for (i in 0 until k) { f.showMe(); Shadows.shadowOf(dlg()).clickOnItem(g); Shadows.shadowOf(dlg()).clickOnItem(i) } }
+        f.onDrive(100.0); f.onDrive(500.0); println("dust and tour fine"); c.pause().stop().destroy()
+    }
+}

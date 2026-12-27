@@ -12,8 +12,8 @@ android {
         minSdk = 26
         // The head unit runs Android 11, so target it directly.
         targetSdk = 30
-        versionCode = 14
-        versionName = "0.8"
+        versionCode = 15
+        versionName = "0.9"
     }
 
     // A fixed key committed to the repo, so each new build installs over the last one.
@@ -39,8 +39,17 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.maxHeapSize = "2g"
+            it.testLogging { showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+        }
+    }
 }
 
 dependencies {
     implementation(project(":carlib"))
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.13")
 }

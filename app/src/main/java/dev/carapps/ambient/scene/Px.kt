@@ -93,6 +93,11 @@ open class Px(val w: Int, val h: Int) {
             return OPAQUE or (r shl 16) or (g shl 8) or b
         }
 
+        private val sines = FloatArray(4096) { kotlin.math.sin(it * 2 * Math.PI / 4096).toFloat() }
+
+        /** A quick sine from a table, for effects that need one per pixel. */
+        fun fsin(a: Double): Float = sines[(a * (4096 / (2 * Math.PI))).toInt() and 4095]
+
         fun hash(a: Int): Int {
             var x = a * -0x61c88647
             x = x xor (x ushr 15)

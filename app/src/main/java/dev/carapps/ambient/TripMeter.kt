@@ -15,6 +15,9 @@ class TripMeter(private val prefs: SharedPreferences) {
     private var lastAt = 0L
     private var lastSaved = 0L
 
+    /** Told about every bit of road covered, in km. */
+    var onDrive: (Double) -> Unit = {}
+
     /** The trip so far in km, or NaN when there is no recent trip to show. */
     fun km(now: Long): Double = if (lastMove > 0 && now - lastMove < GAP_MS && km >= 0.1) km else Double.NaN
 
@@ -24,6 +27,7 @@ class TripMeter(private val prefs: SharedPreferences) {
             km = 0.0
             odoStart = if (odometerKm.isNaN()) -1.0 else odometerKm
         }
+        val before = km
         if (!odometerKm.isNaN() && odoStart < 0 && moving) odoStart = odometerKm - km
         if (!odometerKm.isNaN() && odoStart >= 0) {
             val d = odometerKm - odoStart
@@ -32,6 +36,7 @@ class TripMeter(private val prefs: SharedPreferences) {
             val dt = (now - lastAt) / 1000.0
             if (dt in 0.0..5.0) km += speedKmh * dt / 3600.0
         }
+        if (km > before) onDrive(km - before)
         lastAt = now
         if (moving) lastMove = now
         if (now - lastSaved > 15_000) {

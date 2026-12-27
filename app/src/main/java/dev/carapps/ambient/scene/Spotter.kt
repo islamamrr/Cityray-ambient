@@ -1,0 +1,48 @@
+package dev.carapps.ambient.scene
+
+/** Everything rare enough to be worth ticking off, and a hint for what hasn't been seen yet. */
+object Spotter {
+    class Sighting(val key: String, val title: String, val hint: String)
+    class Page(val title: String, val items: List<Sighting>)
+
+    private fun s(key: String, title: String, hint: String) = Sighting(key, title, hint)
+
+    val pages = listOf(
+        Page("On the road", listOf(
+            s("fennec", "Fennec fox", "White sand, or a quiet fire"), s("ship", "Container ship", "Where two seas meet"), s("breadbike", "The bread bike", "Cairo, someone in a hurry"),
+            s("twin", "Your twin", "Another white Cityray"), s("duck", "The giant duck", "On the Nile by day"), s("croc", "Crocodile", "On the Nile by day"), s("cowbeam", "A cow goes up", "By the Nile or the hills at night"),
+            s("dino", "Dinosaur", "Behind green hills"), s("ibex", "Ibex", "High up in Sinai"), s("mummy", "Mummy", "Near the pyramids"), s("sandboard", "Sandboarders", "On the dunes"),
+            s("seadolphin", "Dolphins offshore", "Along the coast"), s("pyramidbeam", "The pyramid beam", "Desert, at night"), s("lightshow", "Sound and light", "Giza after dark"), s("alexfireworks", "Fireworks in Alexandria", "The coast after dark"),
+        )),
+        Page("In the sky", listOf(
+            s("shootingstar", "Shooting stars", "Look up at night"), s("rainbow", "Rainbow", "Sun straight after rain"), s("planet", "A planet by name", "Tap a steady bright star"), s("constellation", "A constellation", "Tap a pattern of stars"),
+            s("alien", "Small alien", "It waves"), s("astronaut", "Astronaut", "Drifting by at night"), s("moonwink", "The moon winked", "Any clear night"), s("drawnstars", "Joined-up stars", "Any clear night"), s("whalecloud", "A whale of a cloud", "By day"),
+            s("santa", "Santa", "December nights"), s("sunglasses", "Cool sun", "Tap the sun"), s("abducted", "Abducted!", "Keep tapping the car"),
+        )),
+        Page("On the roof", listOf(
+            s("pigeons", "The pigeons fly", "Before sunset, or tap the loft"), s("roofcat", "The roof cat", "Tap it"), s("tea", "Tea is served", "Tap the glass"), s("adhan", "Call to prayer", "From the roof, five times a day"),
+        )),
+        Page("At the camp", listOf(
+            s("campfire", "A roaring fire", "Tap the fire"), s("friends", "Good company", "Tap your friends"), s("oud", "The oud", "Play some music"), s("scarab", "Scarab", "By day, in the sand"),
+        )),
+        Page("In the Red Sea", listOf(
+            s("clownfish", "Clownfish", "Lives in an anemone"), s("turtle", "Turtle", "Takes its time"), s("whaleshark", "Whale shark", "Big, slow, spotted"), s("manta", "Manta ray", "Flies underwater"), s("dolphins", "Dolphins", "Three at a time"), s("dugong", "Dugong", "Marsa Alam's cow"),
+            s("octopus", "Octopus", "On the sand"), s("ray", "Blue-spotted ray", "On the sand"), s("eels", "Garden eels", "They hide as you pass"), s("jellyfish", "Glowing jellyfish", "At night"), s("treasure", "Treasure", "A chest that breathes"), s("wreck", "The wreck", "With a motorbike aboard"),
+        )),
+        Page("On the moon", listOf(
+            s("home", "Home", "Tap the earth"), s("lander", "The lander", "Tap it"), s("moonflag", "The flag", "Somebody was here"), s("moonalien", "The neighbour", "In a crater"), s("moonkoshk", "The koshk", "Open late"), s("moonpyramid", "The small pyramid", "Nobody knows"),
+            s("rocket", "Lift-off", "Behind the hills"), s("moonufo", "Visitors", "Lights in a row"), s("teapot", "The teapot", "Very rare"),
+        )),
+        Page("Special days", listOf(
+            s("mesaharaty", "The mesaharaty", "Ramadan, before dawn"), s("cannon", "The iftar cannon", "Ramadan, at Maghrib"), s("newyear", "Midnight", "New Year"), s("jets", "The display team", "6 October"), s("meteors", "Meteor night", "12 August or 13 December"),
+            s("eclipse", "Solar eclipse", "2 August 2027"), s("redmoon", "Red moon", "A lunar eclipse"), s("storks", "Storks", "On the map, spring and autumn"),
+        )),
+        Page("You and the car", listOf(
+            s("carwash", "Car wash", "Rub the dust off"), s("lap", "Round Egypt", "Finish the grand tour"), s("hop10", "Bump hopper", "Clear 10 in the game"), s("hop50", "Suspension saver", "Clear 50 in the game"),
+        )),
+    )
+
+    val all = pages.flatMap { it.items }
+    private val byKey = all.associateBy { it.key }
+    fun of(key: String): Sighting? = byKey[key]
+}

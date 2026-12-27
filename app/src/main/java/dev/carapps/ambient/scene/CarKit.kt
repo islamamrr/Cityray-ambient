@@ -35,3 +35,22 @@ object Paints {
         return intArrayOf(c, Px.mix(c, 0x000000, 0.12f), Px.mix(c, 0x000000, 0.25f))
     }
 }
+
+/** What the roof carries when it's left to choose: the season's thing, or something for the weekend. */
+fun autoCargo(date: java.time.LocalDate, festival: Festival?): Cargo {
+    val friday = date.dayOfWeek == java.time.DayOfWeek.FRIDAY || date.dayOfWeek == java.time.DayOfWeek.SATURDAY
+    return when (festival) {
+        Festival.RAMADAN -> Cargo.LANTERN
+        Festival.CHRISTMAS -> Cargo.TREE
+        Festival.NEW_YEAR, Festival.PERSONAL, Festival.EID_FITR, Festival.MOTHERS_DAY -> Cargo.GIFTS
+        Festival.SHAM -> Cargo.BICYCLE
+        else -> when {
+            friday && date.monthValue in 6..9 -> if (date.dayOfYear % 14 < 7) Cargo.SURFBOARD else Cargo.WATERMELONS
+            friday && (date.monthValue >= 11 || date.monthValue <= 3) -> Cargo.TENT
+            friday -> Cargo.BICYCLE
+            date.monthValue in 9..10 && date.dayOfYear % 5 == 0 -> Cargo.PALM
+            date.dayOfYear % 9 == 0 -> Cargo.SUITCASES
+            else -> Cargo.NONE
+        }
+    }
+}

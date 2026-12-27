@@ -32,7 +32,7 @@ import kotlin.math.sqrt
  *    every several minutes, a rare easter egg.
  *  - It reacts to touch: see [tap] and [swipe].
  */
-class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h * 0.574f).toInt()) {
+open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h * 0.574f).toInt()) {
 
     // =====================================================================
     // Frame
@@ -55,7 +55,7 @@ class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h 
         drawRoadside()
         drawTunnel(false)
         drawRoad()
-        drawTraffic()
+        drawOnRoad()
         drawCar()
         drawTunnel(true)
         drawForeground()
@@ -65,6 +65,9 @@ class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h 
         drawWeather()
         drawLightning()
     }
+
+    /** What shares the road with the car. */
+    protected open fun drawOnRoad() = drawTraffic()
 
     override fun tap(x: Float, y: Float) {
         if (tapShared(x, y)) return
@@ -2034,9 +2037,19 @@ class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h 
     private var eggSecond = Long.MIN_VALUE
     private val eggE get() = t - eggStart
 
+    private var summoned = -1
+    private var summonedAt = 0.0
+
+    /** Shows an easter egg right now, from its beginning. */
+    fun summonEgg(kind: Int) { summoned = kind; summonedAt = t; eggSecond = Long.MIN_VALUE }
+
     private fun updateEgg() {
         eggKind = -1
         if (forceEgg >= 0) { eggKind = forceEgg; eggStart = t - forceEggAge; return }
+        if (summoned >= 0) {
+            if (t - summonedAt in 0.0..eggDuration(summoned)) { eggKind = summoned; eggStart = summonedAt; return }
+            summoned = -1
+        }
         val slot = floor(t / EGG_SLOT).toInt()
         if (rnd(slot, 200) > 0.6f) return
         val biome = biomeAt(s)
@@ -2077,6 +2090,7 @@ class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h 
         val e = t - start
         if (e < 0 || e > dur) return
         eggKind = kind
+        spot(EGG_KEYS[kind])
         eggStart = start
     }
 
@@ -2414,6 +2428,13 @@ class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt(), (h 
         private const val EGG_LIGHTSHOW = 17
         private const val EGG_FIREWORKS = 18
         const val EGG_COUNT = 19
+        /** Names for the settings, and keys for the [Spotter]. */
+        val EGG_NAMES = arrayOf("A small alien", "An astronaut", "The moon winks", "Santa", "A constellation", "Cow and saucer", "The pyramid beam", "A whale of a cloud", "A dinosaur",
+            "A mummy", "A crocodile", "A giant duck", "Your twin", "Dolphins", "The bread bike", "Sandboarding in Siwa", "An ibex in Sinai", "Sound and light at Giza", "Fireworks over Alexandria")
+        val EGG_KEYS = arrayOf("alien", "astronaut", "moonwink", "santa", "drawnstars", "cowbeam", "pyramidbeam", "whalecloud", "dino", "mummy", "croc", "duck", "twin", "seadolphin", "breadbike", "sandboard", "ibex", "lightshow", "alexfireworks")
+        /** Where each belongs, or -1 for anywhere; and whether it needs the night (1), the day (0) or neither (-1). */
+        val EGG_LAND = intArrayOf(-1, -1, -1, -1, -1, NILE, DESERT, -1, HILLS, DESERT, NILE, NILE, -1, COAST, CITY, DESERT, HILLS, DESERT, COAST)
+        val EGG_NIGHT = intArrayOf(-1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 1)
 
     }
 }

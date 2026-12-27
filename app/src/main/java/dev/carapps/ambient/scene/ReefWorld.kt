@@ -52,14 +52,23 @@ class ReefWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.55f).toInt(), (h * 0.5
 
     // ---------- Water ----------
 
+    private val waterBuf = IntArray(w * h)
+    private var waterKey = -1L
+
     private fun drawWater() {
+        val key = (hour * 100).toLong() * 100 + weather.ordinal
+        if (key != waterKey) { waterKey = key; paintWater() }
+        System.arraycopy(waterBuf, 0, pixels, 0, waterBuf.size)
+    }
+
+    private fun paintWater() {
         val bands = 18
         for (y in 0 until h) {
             val f = (y / (h * 0.72f)).coerceIn(0f, 1f) * bands
             val i = f.toInt(); val fr = f - i
             fun band(k: Int): Int { val q = k / bands.toFloat(); return if (q < 0.5f) mix(wTop, wMid, q * 2) else mix(wMid, wLow, (q - 0.5f) * 2) }
             val a = band(i); val b = band(min(bands, i + 1))
-            for (x in 0 until w) pixels[y * w + x] = if (dith(x, y, fr)) b else a
+            for (x in 0 until w) waterBuf[y * w + x] = (if (dith(x, y, fr)) b else a) or OPAQUE
         }
     }
 
@@ -206,19 +215,31 @@ class ReefWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.55f).toInt(), (h * 0.5
     private fun drawBed() {
         val off = floor(s * V_BED).toInt()
         val sand = mul(0xF0D8A0, light); val d = mul(0xE2C890, light); val l = mul(0xFAE8B8, light)
+        val glint = (1 - night) * (1 - cover * 0.6f) * 0.22f
         for (y in bed - 7 until h) {
-            val f = (y - bed + 7) / (h - bed + 7f)
+            val f = 0.12f + (y - bed + 7) / (h - bed + 7f) * 0.5f
+            val row = intArrayOf(mix(sand, wLow, f), mix(l, wLow, f), mix(d, wLow, f))
+            val lit = IntArray(3) { mix(row[it], 0xFFFFFF, glint) }
+            val near = y < bed + 1
             for (x in 0 until w) {
                 val wx = x + off
-                val top = bed - 5 + ((sin(wx * 0.045) + sin(wx * 0.021 + 2)) * 2).toInt()
-                if (y < top) continue
-                val r = sin(15 * kotlin.math.ln(1 + (y - bed + 7) / 14.0) + sin(wx * 0.045) * 1.4 + sin(wx * 0.017 + y * 0.01) * 1.3)
-                var c = if (r > 0.8) l else if (r < -0.8) d else sand
-                // Nets of light from the waves above.
-                val net = sin(wx * 0.11 + y * 0.16 + t * 0.9) + sin(wx * 0.07 - y * 0.21 - t * 0.7)
-                if (net > 1.45 && night < 0.7f) c = mix(c, 0xFFFFFF, 0.22f * (1 - night) * (1 - cover * 0.6f))
-                put(x, y, mix(c, wLow, 0.12f + f * 0.5f))
+                if (near && y < bed - 5 + ((fsin(wx * 0.045 + 100) + fsin(wx * 0.021 + 102)) * 2).toInt()) continue
+                val k = ripple[(y - bed + 7) * TILE + (wx and TILE - 1)].toInt()
+                // Nets of light from the waves above, in blocks of two pixels.
+                val b = (wx shr 1) - (off shr 1)
+                if (glint > 0.03f && y and 1 == 0 && (x == 0 || wx and 1 == 0)) nets[b] = fsin(wx * 0.11 + y * 0.16 + t * 0.9) + fsin(wx * 0.07 + (h - y) * 0.21 + t * 0.7)
+                put(x, y, if (glint > 0.03f && nets[b] > 1.74f) lit[k] else row[k])
             }
+        }
+    }
+    private val nets = FloatArray(w / 2 + 2)
+
+    /** Sand ripples: 0 sand, 1 crest, 2 trough. The pattern repeats every [TILE] pixels along the bed. */
+    private val ripple = ByteArray(TILE * (h - bed + 7)).also { a ->
+        val turn = 2 * PI / TILE
+        for (y in 0 until h - bed + 7) for (x in 0 until TILE) {
+            val r = sin(15 * kotlin.math.ln(1 + y / 14.0) + sin(x * turn * 7) * 1.4 + sin(x * turn * 3 + y * 0.01) * 1.3)
+            a[y * TILE + x] = if (r > 0.8) 1 else if (r < -0.8) 2 else 0
         }
     }
 
@@ -367,6 +388,7 @@ class ReefWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.55f).toInt(), (h * 0.5
 
     private companion object {
         const val V_BED = 14.0
+        const val TILE = 1024
         const val FX_STREAM = FX_OWN
         const val FX_SCATTER = FX_OWN + 1
         const val FX_BIG = FX_OWN + 2

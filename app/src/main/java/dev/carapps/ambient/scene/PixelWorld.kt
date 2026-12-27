@@ -566,6 +566,11 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
     // =====================================================================
 
     protected fun drawSkyEvents() {
+        if (summonedSky >= 0) {
+            val e = t - summonedSkyAt
+            if (e in 0.0..60.0) { skyEvent(summonedSky, e, 7); return }
+            summonedSky = -1
+        }
         val slot = floor(t / SKY_SLOT).toInt()
         val shower = night > 0.55f && Sky.shower(month, dayOfMonth) != null
         if (rnd(slot, 21) > 0.8f && !shower) return
@@ -587,20 +592,34 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
                 else -> EV_KITE
             }
         }
-        val dur = when (kind) {
-            EV_SHOOTING_STAR -> 1.8
-            EV_SATELLITE -> 60.0
-            EV_PLANE -> 50.0
-            EV_BIRDS -> 30.0
-            EV_BALLOONS -> 55.0
-            EV_BATS -> 14.0
-            EV_METEOR_SHOWER -> 12.0
-            EV_PARAGLIDER -> 50.0
-            else -> 40.0
-        }
+        val dur = skyLength(kind)
         val start = slot * SKY_SLOT + rnd(slot, 23) * (SKY_SLOT - dur - 1)
         val e = t - start
         if (e < 0 || e > dur) return
+        skyEvent(kind, e, slot, shower)
+    }
+
+    private fun skyLength(kind: Int) = when (kind) {
+        EV_SHOOTING_STAR -> 1.8
+        EV_SATELLITE -> 60.0
+        EV_PLANE -> 50.0
+        EV_BIRDS -> 30.0
+        EV_BALLOONS -> 55.0
+        EV_BATS -> 14.0
+        EV_METEOR_SHOWER -> 12.0
+        EV_PARAGLIDER -> 50.0
+        else -> 40.0
+    }
+
+    private var summonedSky = -1
+    private var summonedSkyAt = 0.0
+
+    /** Sends one of the EV_ sky events across right now. */
+    fun summonSky(kind: Int) { summonedSky = kind; summonedSkyAt = t }
+
+    private fun skyEvent(kind: Int, e: Double, slot: Int, shower: Boolean = false) {
+        val dur = skyLength(kind)
+        if (e > dur) return
         val p = e / dur
         val r1 = rnd(slot, 24).toDouble()
         val r2 = rnd(slot, 25).toDouble()
@@ -771,6 +790,7 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
                 else -> 0.0
             }
         }
+        lift += carLift
         if (lift > 0) bob = 0
         val top = carBaseTop + bob - lift.roundToInt()
         val left = carLeft
@@ -1491,6 +1511,8 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
     // ---------- What a world can change about the shared parts ----------
 
     protected open val castsShadow = true
+    /** Extra height of the car above the road. */
+    protected open val carLift: Double get() = 0.0
     protected open val bySea = false
     protected open val dustyRoad = false
     protected open val moonFace = false
@@ -1501,6 +1523,8 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
 
     protected var dt = 0.0
     protected var epoch = 0L
+    /** The moment whose sky is shown, when it isn't now (the day in half a minute, a coming eclipse); 0 for now. */
+    var skyMs = 0L
     protected var sunrise = 6.0
     protected var sunset = 18.0
 
@@ -1518,7 +1542,7 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
         t = (epochMs % WEEK_MS) / 1000.0
         dt = if (lastMs == 0L) 0.0 else ((epochMs - lastMs) / 1000.0).coerceIn(0.0, 0.25)
         lastMs = epochMs
-        epoch = epochMs
+        epoch = if (skyMs != 0L) skyMs else epochMs
         if (dist.isNaN()) { dist = t * V_ROAD; if (!moves) pace = 0.0 }
         // Follow the real car: stop when it stops, pull away gently when it moves again.
         val target = when {
@@ -1647,6 +1671,9 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
         /** Size of [albumArt], in pixels on each side. */
         const val ART_SIZE = 16
         internal const val WEEK_MS = 7L * 86_400_000L
+
+        /** The sky events by number, for the settings. */
+        val SKY_NAMES = arrayOf("A shooting star", "A satellite", "A plane", "Migrating birds", "Hot-air balloons", "Bats at dusk", "A meteor shower", "A paraglider", "A kite")
 
         internal const val EV_SHOOTING_STAR = 0
         internal const val EV_SATELLITE = 1

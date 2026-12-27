@@ -83,15 +83,26 @@ class MoonWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.56f).toInt(), (h * 0.5
     private val ex = (w * 0.76f).toInt()
     private val ey = (h * 0.40f).toInt()
 
+    private val globe = IntArray(63 * 63)
+    private var globeAt = -99.0
+
     private fun drawEarth() {
+        for (dy in -46..46) for (dx in -46..46) { val d = sqrt((dx * dx + dy * dy).toDouble()); if (d > 31 && d < 44) blend(ex + dx, ey + dy, 0x6AB8FF, (0.20 * (1 - (d - 31) / 13)).toFloat()) }
+        if (abs(t - globeAt) > 0.4) { globeAt = t; paintGlobe() }
+        for (dy in -31..31) for (dx in -31..31) { val c = globe[(dy + 31) * 63 + dx + 31]; if (c != 0) put(ex + dx, ey + dy, c) }
+        if (fxActive(FX_EARTH, 6.0)) { bubble(ex, ey - 48, "HOME"); spot("home") }
+        hits.add(Hit(FX_EARTH, ex - 31, ey - 31, ex + 31, ey + 31))
+    }
+
+    private fun paintGlobe() {
         val r = 31.0
         val phase = (moonPhase(epoch) + 0.5) % 1.0 // seen from the moon it is the other way round
         val k = cos(2 * PI * phase)
         // It turns once a day in truth; here once in twelve minutes, so there is something to watch.
         val spin = t / 720.0 * 48
-        for (dy in -46..46) for (dx in -46..46) {
+        for (dy in -31..31) for (dx in -31..31) {
             val d = sqrt((dx * dx + dy * dy).toDouble())
-            if (d > r) { if (d < r + 13) blend(ex + dx, ey + dy, 0x6AB8FF, (0.20 * (1 - (d - r) / 13)).toFloat()); continue }
+            if (d > r) continue
             val lat = dy / r
             val row = ((lat + 1) / 2 * 19.99).toInt().coerceIn(0, 19)
             val ring = sqrt(max(0.0001, 1 - lat * lat))
@@ -110,10 +121,8 @@ class MoonWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.56f).toInt(), (h * 0.5
             if (cairo && shade < 0.5f) night = 0xFFE070
             c = mix(night, c, shade)
             if (cairo && shade >= 0.5f && fxActive(FX_EARTH, 6.0) && (t * 3).toInt() % 2 == 0) c = 0xFF4040
-            put(ex + dx, ey + dy, if (d > r - 1.3) mix(c, 0x9AD8FF, 0.45f * shade + 0.1f) else c)
+            globe[(dy + 31) * 63 + dx + 31] = OPAQUE or (if (d > r - 1.3) mix(c, 0x9AD8FF, 0.45f * shade + 0.1f) else c)
         }
-        if (fxActive(FX_EARTH, 6.0)) { bubble(ex, ey - 48, "HOME"); spot("home") }
-        hits.add(Hit(FX_EARTH, ex - 31, ey - 31, ex + 31, ey + 31))
     }
 
     /** Rockets leaving, satellites, a visitor in a saucer, and very rarely a teapot. */
@@ -153,13 +162,18 @@ class MoonWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.56f).toInt(), (h * 0.5
         }
     }
 
+    /** Grit in the dust: 1 dark, 2 bright. Repeats every 512 pixels. */
+    private val grit = ByteArray(512 * (h - ground + 4)).also { a ->
+        for (y in 0 until h - ground + 4) for (x in 0 until 512) { val n = rnd((x shr 1) * 733 + y / 2, 930); a[y * 512 + x] = if (n < 0.06f) 1 else if (n > 0.965f) 2 else 0 }
+    }
+
     private fun drawGroundLayer() {
         val off = floor(s * V_ROAD).toInt()
         val a = lit(0xB4B4B8); val b = lit(0xA2A2A8); val c = lit(0xC8C8CA); val deep = lit(0x5A5C68)
         for (y in ground - 4 until h) { val f = (y - ground + 4) / (h - ground + 4f)
             val ra = mix(a, deep, f * 0.8f); val rb = mix(b, deep, f * 0.8f); val rc = mix(c, deep, f * 0.8f)
-            for (x in 0 until w) { val wx = x + off; if (y < ground - 2 + (sin(wx * 0.05) * 2).toInt()) continue
-                val n = rnd((wx shr 1) * 733 + y / 2, 930); put(x, y, if (n < 0.06f) rb else if (n > 0.965f) rc else ra) } }
+            for (x in 0 until w) { val wx = x + off; if (y < ground + 1 && y < ground - 2 + (fsin(wx * 0.05) * 2).toInt()) continue
+                val n = grit[(y - ground + 4) * 512 + (wx and 511)].toInt(); put(x, y, if (n == 1) rb else if (n == 2) rc else ra) } }
         // Craters, squashed by perspective: a bright far lip and a dark bowl.
         val cell = 64
         for (row in 0..4) {
