@@ -102,9 +102,10 @@ class MainActivity : Activity() {
             setMinZoomLevel(3.0)
             setMaxZoomLevel(19.0)
             overlayManager.tilesOverlay.setColorFilter(NIGHT)
-            // These go through the night filter too, so light here is dark on screen.
-            overlayManager.tilesOverlay.setLoadingBackgroundColor(Color.WHITE)
-            overlayManager.tilesOverlay.setLoadingLineColor(Color.rgb(235, 235, 235))
+            // These go through the night filter too, which flips them: on screen this is a slate
+            // blue, lighter than the fog, so cleared roads show even before the map has loaded.
+            overlayManager.tilesOverlay.setLoadingBackgroundColor(Color.rgb(200, 200, 200))
+            overlayManager.tilesOverlay.setLoadingLineColor(Color.rgb(192, 192, 192))
             overlays.add(FogOverlay(Fog.store))
             overlays.add(CarOverlay(dp))
             addMapListener(DelayedMapListener(object : MapListener {
