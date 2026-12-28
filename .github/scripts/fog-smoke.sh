@@ -48,6 +48,10 @@ adb shell am start -W -n dev.carapps.ambient/dev.carapps.fog.MainActivity
 for i in $(seq 0 14); do
   adb emu geo fix 31.23546 "$(awk "BEGIN{print 30.0401+$i*0.00011}")" 20 8 24 >/dev/null; sleep 1
 done
+# Zooming out must work while driving: the "−" button sits halfway down the right edge.
+adb shell input tap $((w - 72 * d / 160)) $((h / 2))
+adb emu geo fix 31.23546 30.04175 20 8 24 >/dev/null; sleep 2
+shot drivezoom
 for i in 1 2 3; do adb emu geo fix 31.23546 30.04175 20 8 0 >/dev/null; sleep 2; done
 sleep 8
 shot sekkafog
@@ -77,7 +81,7 @@ pip install -q pillow 2>/dev/null || pip install -q --break-system-packages pill
 python3 - <<'PY'
 import base64, io, os
 from PIL import Image
-for f in ("driving", "parked", "mapcheck", "offline", "sekka", "sekkafog", "wrongclock"):
+for f in ("driving", "parked", "mapcheck", "offline", "sekka", "sekkafog", "drivezoom", "wrongclock"):
     if os.path.exists(f"smoke/{f}.png"):
         im = Image.open(f"smoke/{f}.png").convert("RGB")
         im.thumbnail((640, 1400))

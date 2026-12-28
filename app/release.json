@@ -1,6 +1,6 @@
 {
-  "versionCode": 20,
-  "versionName": "2.2",
-  "title": "The map comes out of the dark",
-  "teaser": "The Fog of War map now loads even when the screen's clock or time zone is wrong."
+  "versionCode": 21,
+  "versionName": "2.3",
+  "title": "The neighbourhood appears",
+  "teaser": "Fog of War now clears a block or two on each side of your roads, and marks the streets you drove in amber."
 }
