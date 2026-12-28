@@ -110,19 +110,61 @@ class FogStore {
         val r = radiusM / Mercator.metres(lat, CELL_ZOOM)
         var added = 0
         if (reveal(floor(fx).toInt(), floor(fy).toInt())) added++
-        val y0 = floor(fy - r).toInt()
-        val y1 = floor(fy + r).toInt()
-        val x0 = floor(fx - r).toInt()
-        val x1 = floor(fx + r).toInt()
-        val r2 = r * r
-        for (cy in y0..y1) {
+        for (cy in floor(fy - r).toInt()..floor(fy + r).toInt()) {
+            // Cells whose middle is inside the disc.
             val dy = cy + 0.5 - fy
-            for (cx in x0..x1) {
-                val dx = cx + 0.5 - fx
-                if (dx * dx + dy * dy <= r2 && reveal(cx, cy)) added++
-            }
+            val half = sqrt(max(0.0, r * r - dy * dy))
+            if (dy * dy <= r * r) added += revealSpan(cy, ceil(fx - half - 0.5).toInt(), floor(fx + half - 0.5).toInt())
         }
         return added
+    }
+
+    /** Reveals cells [from]..[to] of row [cy], a bucket's worth at a time. Returns how many were new. */
+    private fun revealSpan(cy: Int, from: Int, to: Int): Int {
+        if (cy < 0 || cy >= WORLD) return 0
+        val x0 = max(from, 0)
+        val x1 = min(to, WORLD - 1)
+        val row = cy and MASK
+        var added = 0
+        var x = x0
+        while (x <= x1) {
+            val bx = x shr SHIFT
+            val end = min(x1, (bx shl SHIFT) + MASK)
+            val width = end - x + 1
+            val bits = (if (width >= SIZE) -1L else (1L shl width) - 1) shl (x and MASK)
+            val b = buckets.getOrPut(key(bx, cy shr SHIFT)) { Bucket(bx, cy shr SHIFT) }
+            val new = java.lang.Long.bitCount(bits and b.rows[row].inv())
+            if (new > 0) {
+                b.rows[row] = b.rows[row] or bits
+                b.count += new
+                b.version++
+                cellCount += new
+                version++
+                added += new
+            }
+            x = end + 1
+        }
+        return added
+    }
+
+    /** Replaces everything here with [road] made [radiusM] wider on every side. */
+    fun setWidened(road: FogStore, radiusM: Double) {
+        clear()
+        for (b in road.buckets()) {
+            val r = radiusM / Mercator.metres(b.midLat, CELL_ZOOM)
+            val reach = floor(r).toInt()
+            val half = IntArray(2 * reach + 1) { sqrt(r * r - (it - reach) * (it - reach)).toInt() }
+            for (row in 0 until SIZE) for (col in 0 until SIZE) {
+                if (!b.isSet(col, row)) continue
+                val cx = (b.bx shl SHIFT) + col
+                val cy = (b.by shl SHIFT) + row
+                // Cells inside the road are covered by the discs around its edge.
+                val edge = !road.isRevealed(cx - 1, cy) || !road.isRevealed(cx + 1, cy) ||
+                    !road.isRevealed(cx, cy - 1) || !road.isRevealed(cx, cy + 1)
+                if (!edge) reveal(cx, cy)
+                else for (i in half.indices) revealSpan(cy + i - reach, cx - half[i], cx + half[i])
+            }
+        }
     }
 
     /**

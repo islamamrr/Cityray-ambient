@@ -27,8 +27,10 @@ object Fog {
 
     private const val TAG = "Fog"
 
-    /** Half the width of the revealed band around the car's path. Two lanes and a pavement. */
+    /** Half the width of the driven band around the car's path. Two lanes and a pavement. */
     const val REVEAL_RADIUS_M = 25.0
+    /** How far the fog lifts on each side of that band: about a block or two. */
+    private const val SIGHT_M = 150.0
     /** Fixes less accurate than this are ignored, so a GPS jump can't paint a stray blob. */
     private const val MAX_ACCURACY_M = 35f
     /** Fill the gap between two fixes only when they are this close, in metres and milliseconds. */
@@ -40,7 +42,10 @@ object Fog {
     private const val DRIVE_GAP_MS = 5 * 60_000L
     private const val SAVE_EVERY_MS = 30_000L
 
+    /** The roads driven. This is what gets saved. */
     val store = FogStore()
+    /** The ground the fog has lifted from: the driven roads and what lies beside them. */
+    val seen = FogStore()
     private var file: File? = null
     private val main = Handler(Looper.getMainLooper())
     private val listeners = LinkedHashSet<() -> Unit>()
@@ -101,6 +106,7 @@ object Fog {
             Log.i(TAG, "Roads brought over from the separate app: ${it.cellCount} cells")
             if (save()) Settings.setHandedOver(context)
         }
+        seen.setWidened(store, SIGHT_M)
         car = CarWatch(context.applicationContext) { onCarChange() }
         main.postDelayed(autosave, SAVE_EVERY_MS)
     }
@@ -158,15 +164,15 @@ object Fog {
 
         if (isMoving(loc, prev, now - prevAt)) {
             val lr = lastReveal
-            val added = if (lr != null && lr.distanceTo(loc) < JOIN_MAX_M && loc.time - lr.time in 0..JOIN_MAX_MS) {
-                store.revealAlong(lr.latitude, lr.longitude, loc.latitude, loc.longitude, REVEAL_RADIUS_M)
-            } else {
-                store.revealAround(loc.latitude, loc.longitude, REVEAL_RADIUS_M)
-            }
+            val join = lr != null && lr.distanceTo(loc) < JOIN_MAX_M && loc.time - lr.time in 0..JOIN_MAX_MS
+            fun reveal(s: FogStore, radiusM: Double) =
+                if (join) s.revealAlong(lr!!.latitude, lr.longitude, loc.latitude, loc.longitude, radiusM)
+                else s.revealAround(loc.latitude, loc.longitude, radiusM)
+            val added = reveal(store, REVEAL_RADIUS_M)
             lastReveal = loc
             if (added > 0) {
                 newGroundAt = now
-                driveCells += added
+                driveCells += reveal(seen, REVEAL_RADIUS_M + SIGHT_M)
                 driveLat = loc.latitude
                 dirty = true
             }
@@ -192,6 +198,7 @@ object Fog {
 
     fun reset() {
         store.clear()
+        seen.clear()
         driveCells = 0
         lastReveal = null
         dirty = true

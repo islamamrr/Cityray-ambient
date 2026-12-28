@@ -95,11 +95,11 @@ GitHub Actions uploads it as the **Tumbler-apk** artifact.
 
 ## Fog of War (`fog`)
 
-Part of Sekka since 2.1: hold the screen, then **Fog of War**. A map of the world under thick fog. The fog lifts only along the roads the car has actually driven, so over weeks the map fills in with your own city.
+Part of Sekka since 2.1: hold the screen, then **Fog of War**. A map of the world under thick fog. The fog lifts about 150 m to each side of the roads the car has actually driven, and those streets are marked in soft amber, so over weeks the map fills in with your own city.
 
 - **Score:** total ground explored in km², what this drive added, and how much of the current view you've uncovered.
 - **Parked (gear P):** a normal map. Pan, zoom, **Follow me**, **Show all** (zoom to everything you've explored), turn recording on or off, and **Reset** (asks first).
-- **Driving (any other gear, or moving):** the map follows the car and ignores touches, the buttons disappear, and one big chip says **NEW GROUND** (amber) while you're lifting fog or **Known road** when you aren't. Nothing to read or tap.
+- **Driving (any other gear, or moving):** the map follows the car and ignores touches. Three big buttons stay: zoom in, zoom out, and **Show all**, which goes back to the car by itself after 15 seconds. One big chip says **NEW GROUND** (amber) while you're lifting fog or **Known road** when you aren't. 
 - **Records in the background** with a quiet notification, so it keeps working while navigation or music is on screen.
 - **Car data:** gear (CONFIRMED) decides parked vs driving. GPS speed decides when to reveal, so drift while standing still can't paint blobs. No speed is shown.
 - **Map check:** a button (parked) that tests the internet and the map server and says what failed, made to be photographed. When map pictures stay missing, the top card says why by itself. It also says when the screen's clock or time zone is wrong.
@@ -115,7 +115,7 @@ The base map is OpenStreetMap's standard map, darkened in the app and loaded thr
 
 ### Your location stays on the head unit
 
-The revealed map is a grid of ~17 m cells in `files/fog.bin`, in the app's private storage. Backups are off, nothing is uploaded, and the repo ignores `*.fog` and `fog.bin` files. Reset erases it.
+The driven roads are a grid of ~17 m cells in `files/fog.bin` (the wider cleared ground is worked out from them), in the app's private storage. Backups are off, nothing is uploaded, and the repo ignores `*.fog` and `fog.bin` files. Reset erases it.
 
 ### Where the position comes from
 

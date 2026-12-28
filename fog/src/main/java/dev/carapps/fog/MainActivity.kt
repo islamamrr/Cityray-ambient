@@ -41,8 +41,9 @@ import java.util.Locale
 
 /**
  * The map. Parked, it's a normal map: pan, zoom, see how much you've explored, and use the
- * buttons. Driving (any gear but P, or moving), it follows the car, ignores touches, hides
- * the buttons and shows one big chip that says whether this road is new.
+ * buttons. Driving (any gear but P, or moving), it follows the car and ignores touches on the
+ * map itself. Only the big buttons at the side stay, to zoom and to look at the whole map for a
+ * moment, and one big chip says whether this road is new.
  */
 class MainActivity : Activity() {
 
@@ -53,6 +54,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var controls: LinearLayout
     private lateinit var chip: TextView
+    private lateinit var lookButton: TextView
     private lateinit var mapNote: TextView
     private lateinit var recordButton: TextView
     private val main = Handler(Looper.getMainLooper())
@@ -107,7 +109,7 @@ class MainActivity : Activity() {
             // blue, lighter than the fog, so cleared roads show even before the map has loaded.
             overlayManager.tilesOverlay.setLoadingBackgroundColor(Color.rgb(200, 200, 200))
             overlayManager.tilesOverlay.setLoadingLineColor(Color.rgb(192, 192, 192))
-            overlays.add(FogOverlay(Fog.store))
+            overlays.add(FogOverlay(Fog.seen, Fog.store))
             overlays.add(CarOverlay(dp))
             addMapListener(DelayedMapListener(object : MapListener {
                 override fun onScroll(event: ScrollEvent?): Boolean { refreshInView(); return false }
@@ -173,6 +175,17 @@ class MainActivity : Activity() {
             setMargins(0, 0, 0, px(60))
         })
 
+        // Side: the only buttons that also work while driving, so they are few and big.
+        val side = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun addSide(v: TextView) = side.addView(v, LinearLayout.LayoutParams(px(104), px(88)).apply { setMargins(0, px(8), 0, px(8)) })
+        addSide(button("+") { map.controller.zoomIn() }.apply { textSize = 34f })
+        addSide(button("−") { map.controller.zoomOut() }.apply { textSize = 34f })
+        lookButton = button("Show all") { if (following) lookAround() else follow() }
+        addSide(lookButton)
+        root.addView(side, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL).apply {
+            setMargins(0, 0, px(20), 0)
+        })
+
         root.addView(text("© OpenStreetMap contributors", 12f, Color.argb(170, 200, 205, 215)).apply {
             setPadding(px(10), px(4), px(10), px(6))
         }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.START))
@@ -212,7 +225,7 @@ class MainActivity : Activity() {
             map.controller.animateTo(GeoPoint(fix.latitude, fix.longitude))
         }
 
-        val store = Fog.store
+        val store = Fog.seen
         area.text = String.format(Locale.US, "%s km² explored", km2(store.areaKm2()))
         val parts = ArrayList<String>()
         if (Fog.driveCells > 0) parts += "This drive +" + km2(store.cellsToKm2(Fog.driveCells, Fog.driveLat)) + " km²"
@@ -227,6 +240,7 @@ class MainActivity : Activity() {
             chip.setTextColor(if (fresh) Color.rgb(20, 14, 4) else Color.rgb(200, 206, 220))
             chip.background = rounded(if (fresh) CarOverlay.AMBER else Color.argb(215, 22, 26, 38), 40f)
         }
+        lookButton.text = if (following) "Show all" else "Follow me"
         recordButton.text = if (Fog.recording) "Recording ●" else "Recording off"
         watchTiles()
         map.invalidate()
@@ -301,6 +315,8 @@ class MainActivity : Activity() {
         gate.blocked = driving
         controls.visibility = if (driving) View.GONE else View.VISIBLE
         chip.visibility = if (driving) View.VISIBLE else View.GONE
+        lookButton.visibility = chip.visibility
+        main.removeCallbacks(backToCar)
         if (driving) {
             dialog?.dismiss()
             following = true
@@ -311,13 +327,23 @@ class MainActivity : Activity() {
 
     private fun refreshInView() {
         val bb = map.boundingBox
-        inView = if (map.zoomLevelDouble >= 9.0) Fog.store.fractionIn(bb.latNorth, bb.latSouth, bb.lonWest, bb.lonEast) else null
+        inView = if (map.zoomLevelDouble >= 9.0) Fog.seen.fractionIn(bb.latNorth, bb.latSouth, bb.lonWest, bb.lonEast) else null
         refresh()
     }
 
-    // ---- Buttons (parked only) ----------------------------------------------------------
+    // ---- Buttons ------------------------------------------------------------------------
+
+    /** While driving: the whole map for a moment, then back to the car by itself. */
+    private fun lookAround() {
+        showAll()
+        main.postDelayed(backToCar, LOOK_MS)
+        refresh()
+    }
+
+    private val backToCar = Runnable { follow() }
 
     private fun follow() {
+        main.removeCallbacks(backToCar)
         following = true
         lastFollowed = null
         val fix = Fog.lastFix ?: return
@@ -325,7 +351,7 @@ class MainActivity : Activity() {
     }
 
     private fun showAll() {
-        val b = Fog.store.bounds() ?: return
+        val b = Fog.seen.bounds() ?: return
         following = false
         map.zoomToBoundingBox(BoundingBox(b[0], b[3], b[1], b[2]), true, px(90))
     }
@@ -385,6 +411,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         main.removeCallbacks(tick)
+        main.removeCallbacks(backToCar)
         Fog.unlisten(onFog)
         Fog.releaseCar()
         Fog.save()
@@ -466,6 +493,7 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_LOCATION = 1
         private const val DRIVE_ZOOM = 16.0
+        private const val LOOK_MS = 15_000L
 
         private fun km2(v: Double): String = when {
             v < 10 -> String.format(Locale.US, "%.2f", v)
@@ -489,8 +517,11 @@ class MainActivity : Activity() {
             ),
         )
 
-        /** Turns the light map dark: flips brightness but keeps hues, so water stays blue. */
-        val NIGHT = nightFilter(chroma = 0.8f, contrast = 1.15f)
+        /**
+         * Turns the light map dark: flips brightness and keeps only a hint of each colour. The map
+         * colours streets by their type, which would compete with the driven ones.
+         */
+        val NIGHT = nightFilter(chroma = 0.22f, contrast = 1.15f)
 
         private fun nightFilter(chroma: Float, contrast: Float): ColorMatrixColorFilter {
             val luma = floatArrayOf(0.30f, 0.59f, 0.11f)

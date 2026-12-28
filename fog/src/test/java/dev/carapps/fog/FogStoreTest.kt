@@ -107,4 +107,18 @@ class FogStoreTest {
         assertEquals(0, s.bucketCount)
         assertEquals(0.0, s.areaKm2(), 0.0)
     }
+
+    @Test
+    fun widenedRoadShowsTheNeighbourhood() {
+        val road = FogStore().apply { revealAlong(30.05, 31.23, 30.05, 31.24, 25.0) }
+        val seen = FogStore().apply { setWidened(road, 150.0) }
+        fun shows(s: FogStore, north: Double) =
+            s.isRevealed(Mercator.x(31.235, FogStore.CELL_ZOOM).toInt(), Mercator.y(30.05 + north / 111_320, FogStore.CELL_ZOOM).toInt())
+        assertTrue(shows(seen, 0.0)); assertTrue(shows(seen, 145.0)); assertTrue(shows(seen, -145.0))
+        assertFalse(shows(seen, 210.0)); assertFalse(shows(road, 60.0))
+        assertEquals(seen.cellCount, seen.buckets().sumOf { b -> b.rows.sumOf { java.lang.Long.bitCount(it) } }.toLong())
+        // Growing it while driving gives nearly the same picture as working it out from the file.
+        val live = FogStore().apply { revealAlong(30.05, 31.23, 30.05, 31.24, 175.0) }
+        assertEquals(seen.cellCount.toDouble(), live.cellCount.toDouble(), seen.cellCount * 0.06)
+    }
 }
