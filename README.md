@@ -102,7 +102,8 @@ Part of Sekka since 2.1: hold the screen, then **Fog of War**. A map of the worl
 - **Driving (any other gear, or moving):** the map follows the car and ignores touches, the buttons disappear, and one big chip says **NEW GROUND** (amber) while you're lifting fog or **Known road** when you aren't. Nothing to read or tap.
 - **Records in the background** with a quiet notification, so it keeps working while navigation or music is on screen.
 - **Car data:** gear (CONFIRMED) decides parked vs driving. GPS speed decides when to reveal, so drift while standing still can't paint blobs. No speed is shown.
-- **Map check:** a button (parked) that tests the internet and the map server and says what failed, made to be photographed. When map pictures stay missing, the top card says why by itself.
+- **Map check:** a button (parked) that tests the internet and the map server and says what failed, made to be photographed. When map pictures stay missing, the top card says why by itself. It also says when the screen's clock or time zone is wrong.
+- **Works on a wrong clock:** the map server attaches a signed "still valid" note (OCSP) that Android refuses when the clock is hours behind. `WebTrust` then checks the certificate again without that note, as Android does for servers that send none. Every other certificate check still applies.
 - **Modules:** `fog` is the map as a library, used by Sekka. `fogapp` is the old separate app around it, kept so that Sekka can bring its cleared roads over: Sekka does that once, the first time it runs next to version 0.4 of the old app. After that the old app can be uninstalled.
 - It only reads car data.
 
