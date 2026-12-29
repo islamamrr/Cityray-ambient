@@ -2083,6 +2083,8 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
                 biome == NILE && r < 0.36f -> EGG_CROC // Aswan
                 biome == NILE && r < 0.5f -> EGG_DUCK
                 biome == COAST && r < 0.5f -> EGG_DOLPHIN
+                // Before noon in Cairo, breakfast comes first: the ful cart.
+                biome == CITY && r < 0.5f && hour in 6.0..11.5 && rnd(slot, 203) < 0.5f -> EGG_FUL
                 biome == CITY && r < 0.5f -> EGG_BREAD // Cairo's bread bikes
                 r < 0.88f -> EGG_TWIN
                 else -> EGG_ALIEN
@@ -2106,6 +2108,7 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
         EGG_CONSTELLATION -> 30.0
         EGG_DOLPHIN, EGG_CROC, EGG_LIGHTSHOW, EGG_FIREWORKS -> 30.0
         EGG_BREAD -> 24.0
+        EGG_FUL -> 40.0
         EGG_IBEX -> 26.0
         EGG_SANDBOARD -> 20.0
         EGG_TWIN -> TRAFFIC_SLOT * 2
@@ -2325,6 +2328,7 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
                 }
                 put(x + 8, ty + 1, shade(0xC89068, 0.05f))
             }
+            EGG_FUL -> drawFulCart(e)
             EGG_SANDBOARD -> {
                 // Sandboarding down a dune, a plume of sand behind.
                 val run = e % 6.5
@@ -2349,6 +2353,58 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
                 if (lift < 29) sprite(Sprites.COW, x - 8, midBase - 9 - lift.toInt(), { ch -> when (ch) { 'W' -> 0xF4F2EC; 'E' -> 0x202020; 'H' -> 0xE8E0C8; else -> 0x5A3A2A } })
             }
         }
+    }
+
+    private var fulFor = Double.NaN
+    private var fulS0 = 0.0
+
+    /**
+     * A ful cart parked by the kerb: a copper qedra steaming away, the man with the ladle, and
+     * somebody already eating standing up. It stays where it is, so the car drives past it,
+     * and a little more slowly when the car is stopped, as the cart moves on to its next corner.
+     */
+    private fun drawFulCart(e: Double) {
+        if (fulFor != eggStart) { fulFor = eggStart; fulS0 = s - e * pace }
+        val x = (w + 6 - (s - fulS0) * V_NEAR - e * 4).roundToInt()
+        if (x < -40 || x > w + 40) return
+        val y = roadTop
+        val wood = shade(0x7A5234, 0.05f); val dark = shade(0x3A2A22, 0.05f)
+        val copper = shade(0xC8783A, 0.05f); val copperHi = shade(0xF0A860, 0.05f); val copperLo = shade(0x8A4A26, 0.05f)
+        // The cart: a painted box on two big wheels, with handles to push it by.
+        rect(x, y - 12, x + 26, y - 6, shade(0x2E7A5A, 0.05f))
+        rect(x, y - 12, x + 26, y - 12, shade(0xF0D060, 0.05f))
+        for (k in 0..4) put(x + 3 + k * 5, y - 9, shade(intArrayOf(0xE84A3A, 0xF0D060, 0xF4F0E4)[k % 3], 0.05f))
+        rect(x + 26, y - 10, x + 31, y - 10, wood); put(x + 31, y - 9, wood)
+        disc(x + 6, y - 3, 3f, dark); disc(x + 20, y - 3, 3f, dark)
+        put(x + 6, y - 3, shade(0xB8B0A0, 0.05f)); put(x + 20, y - 3, shade(0xB8B0A0, 0.05f))
+        // The qedra: a big round-bellied copper pot with a narrow neck.
+        val px = x + 8
+        for (dy in 0..6) { val half = intArrayOf(2, 4, 5, 6, 6, 5, 4)[dy]; for (dx in -half..half) put(px + dx, y - 13 - dy, if (dx < -half / 2) copperLo else if (dx > half / 2) copperHi else copper) }
+        rect(px - 1, y - 22, px + 1, y - 20, copper); rect(px - 2, y - 23, px + 2, y - 23, copperHi)
+        // Bread in the glass box, and the jars of oil and cumin.
+        rect(x + 15, y - 17, x + 24, y - 13, shade(0xC8D8DC, 0.1f))
+        for (k in 0..2) rect(x + 16 + k * 3, y - 15, x + 17 + k * 3, y - 14, shade(0xD8A860, 0.05f))
+        put(x + 25, y - 14, shade(0xD8B040, 0.05f)); put(x + 25, y - 13, shade(0xD8B040, 0.05f))
+        // Steam, which leans with the wind of the street.
+        for (k in 0..5) {
+            val q = ((t * 0.6 + k / 6.0) % 1.0)
+            val sx = px + (sin(t * 1.3 + k) * 2 + q * 5).roundToInt(); val sy = (y - 24 - q * 16).roundToInt()
+            disc(sx, sy, (1.2 + q * 1.8).toFloat(), 0xFFFFFF, (0.35 * (1 - q)).toFloat())
+        }
+        // The ful man behind the pot, ladle going up and down.
+        val skin = shade(0xB4825A, 0.05f); val gala = shade(0xE8E2D2, 0.05f)
+        val vx = x - 4
+        rect(vx - 1, y - 14, vx + 2, y - 1, gala); put(vx, y, dark); put(vx + 2, y, dark)
+        rect(vx - 1, y - 18, vx + 2, y - 15, skin); rect(vx - 1, y - 19, vx + 2, y - 19, shade(0xF4F0E8, 0.05f))
+        val lift = if (sin(t * 3) > 0.3) 2 else 0
+        rect(vx + 3, y - 12 - lift, vx + 7, y - 12 - lift, skin); put(vx + 8, y - 13 - lift, shade(0x9AA0A8, 0.05f)); put(vx + 8, y - 14 - lift, shade(0x9AA0A8, 0.05f))
+        // A customer in a shirt, sandwich in hand, in no hurry at all.
+        val cx = x + 36
+        val shirt = shade(intArrayOf(0x4A6AA8, 0xC85A4A, 0x6A9A5A)[(eggStart.toInt() / 7).mod(3)], 0.05f)
+        rect(cx, y - 7, cx + 3, y, shade(0x3A3A48, 0.05f)); rect(cx, y - 14, cx + 3, y - 8, shirt)
+        rect(cx, y - 18, cx + 3, y - 15, skin); rect(cx, y - 19, cx + 3, y - 19, dark)
+        val bite = if ((t % 4.0) < 0.6) 3 else 0
+        rect(cx - 3, y - 13 - bite, cx - 1, y - 12 - bite, shade(0xD8A860, 0.05f)); put(cx - 1, y - 13 - bite, skin)
     }
 
     /** Easter eggs that live behind the mid layer, so the hills hide part of them. */
@@ -2430,14 +2486,15 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
         private const val EGG_IBEX = 16
         private const val EGG_LIGHTSHOW = 17
         private const val EGG_FIREWORKS = 18
-        const val EGG_COUNT = 19
+        const val EGG_FUL = 19
+        const val EGG_COUNT = 20
         /** Names for the settings, and keys for the [Spotter]. */
         val EGG_NAMES = arrayOf("A small alien", "An astronaut", "The moon winks", "Santa", "A constellation", "Cow and saucer", "The pyramid beam", "A whale of a cloud", "A dinosaur",
-            "A mummy", "A crocodile", "A giant duck", "Your twin", "Dolphins", "The bread bike", "Sandboarding in Siwa", "An ibex in Sinai", "Sound and light at Giza", "Fireworks over Alexandria")
-        val EGG_KEYS = arrayOf("alien", "astronaut", "moonwink", "santa", "drawnstars", "cowbeam", "pyramidbeam", "whalecloud", "dino", "mummy", "croc", "duck", "twin", "seadolphin", "breadbike", "sandboard", "ibex", "lightshow", "alexfireworks")
+            "A mummy", "A crocodile", "A giant duck", "Your twin", "Dolphins", "The bread bike", "Sandboarding in Siwa", "An ibex in Sinai", "Sound and light at Giza", "Fireworks over Alexandria", "The ful cart")
+        val EGG_KEYS = arrayOf("alien", "astronaut", "moonwink", "santa", "drawnstars", "cowbeam", "pyramidbeam", "whalecloud", "dino", "mummy", "croc", "duck", "twin", "seadolphin", "breadbike", "sandboard", "ibex", "lightshow", "alexfireworks", "fulcart")
         /** Where each belongs, or -1 for anywhere; and whether it needs the night (1), the day (0) or neither (-1). */
-        val EGG_LAND = intArrayOf(-1, -1, -1, -1, -1, NILE, DESERT, -1, HILLS, DESERT, NILE, NILE, -1, COAST, CITY, DESERT, HILLS, DESERT, COAST)
-        val EGG_NIGHT = intArrayOf(-1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 1)
+        val EGG_LAND = intArrayOf(-1, -1, -1, -1, -1, NILE, DESERT, -1, HILLS, DESERT, NILE, NILE, -1, COAST, CITY, DESERT, HILLS, DESERT, COAST, CITY)
+        val EGG_NIGHT = intArrayOf(-1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 1, 0)
 
     }
 }
