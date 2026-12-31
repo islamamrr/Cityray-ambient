@@ -10,7 +10,7 @@ object Spotter {
     val pages = listOf(
         Page("On the road", listOf(
             s("fennec", "Fennec fox", "White sand, or a quiet fire"), s("ship", "Container ship", "Where two seas meet"), s("breadbike", "The bread bike", "Cairo, someone in a hurry"), s("fulcart", "The ful cart", "Cairo, at breakfast"),
-            s("twin", "Your twin", "Another white Cityray"), s("duck", "The giant duck", "On the Nile by day"), s("croc", "Crocodile", "On the Nile by day"), s("cowbeam", "A cow goes up", "By the Nile or the hills at night"),
+            s("twin", "Your twin", "Another white Cityray"), s("hello", "Hello back", "Tap someone by the road"), s("roadcat", "A word from a cat", "Tap a cat by the road"), s("duck", "The giant duck", "On the Nile by day"), s("croc", "Crocodile", "On the Nile by day"), s("cowbeam", "A cow goes up", "By the Nile or the hills at night"),
             s("dino", "Dinosaur", "Behind green hills"), s("ibex", "Ibex", "High up in Sinai"), s("mummy", "Mummy", "Near the pyramids"), s("sandboard", "Sandboarders", "On the dunes"),
             s("seadolphin", "Dolphins offshore", "Along the coast"), s("pyramidbeam", "The pyramid beam", "Desert, at night"), s("lightshow", "Sound and light", "Giza after dark"), s("alexfireworks", "Fireworks in Alexandria", "The coast after dark"),
         )),
