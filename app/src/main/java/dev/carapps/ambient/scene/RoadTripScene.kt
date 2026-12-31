@@ -994,13 +994,22 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
         when {
             kind == 0 || biome == CITY && kind < 3 -> { // cat, tail swishing
                 val frame = Sprites.CAT
-                sprite(frame, x, y - frame.size + 1, { ch -> if (ch == 'E') (if (night > 0.5f) 0xC8F070 else 0x2A2A20) else fur })
-                if (sin(t * 3 + c) > 0.3) put(x + 10, y - 5, fur)
+                val said = answered(FX_TAP_CAT, x + 6)
+                // Tapped, it sits up, looks at you and says so.
+                sprite(frame, x, y - frame.size + 1 - (if (said) 1 else 0), { ch -> if (ch == 'E') (if (night > 0.5f) 0xC8F070 else 0x2A2A20) else fur })
+                if (sin(t * (if (said) 9 else 3) + c) > 0.3) put(x + 10, y - 5, fur)
+                hit(FX_TAP_CAT, x, y - frame.size, x + 12, y)
+                if (said) { bubble(x + 6, y - frame.size - 9, if (c % 3 == 0) "MRRP?" else "MEOW"); spot("roadcat") }
             }
             kind == 1 -> { // someone waving as we pass
                 val near = abs(x - (carLeft + 30)) < 70
-                val frame = if (near && (t * 4).toInt() % 2 == 0) Sprites.PERSON_WAVE else Sprites.PERSON
-                sprite(frame, x, y - frame.size + 1, person)
+                val said = answered(FX_TAP_PERSON, x + 4)
+                // Tapped, they wave back with everything they have, and hop.
+                val frame = if ((near || said) && (t * (if (said) 9 else 4)).toInt() % 2 == 0) Sprites.PERSON_WAVE else Sprites.PERSON
+                val hop = if (said && sin(t * 9) > 0.5) 1 else 0
+                sprite(frame, x, y - frame.size + 1 - hop, person)
+                hit(FX_TAP_PERSON, x, y - frame.size, x + 8, y)
+                if (said) { bubble(x + 4, y - frame.size - 9, HELLOS[c.mod(HELLOS.size)]); spot("hello") }
             }
             kind == 2 && (biome == NILE || biome == HILLS) -> { // a cow, grazing
                 sprite(Sprites.COW, x, y - Sprites.COW.size + 1, { ch -> when (ch) { 'W' -> shade(0xF4F2EC, 0.05f); 'H' -> shade(0xE8E0C8, 0.05f); 'E' -> 0x202020; else -> shade(0x5A3A2A, 0.05f) } })
@@ -1028,6 +1037,12 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
                 sprite(frame, x, y - frame.size + 1, person)
             }
         }
+    }
+
+    /** True while somebody near [x] is answering a tap of [kind]. */
+    private fun answered(kind: Int, x: Int): Boolean {
+        val f = latestFx(kind) ?: return false
+        return t - f.start < 1.8 && abs(f.x - x) < 14
     }
 
     private fun drawLampPost(x: Int, baseY: Int) {
@@ -2442,6 +2457,10 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
         const val SHIP_SLOT = 62.0
         const val TUNNEL_S = 9.0          // how long a tunnel takes
         private const val FX_TAP_SHIP = FX_OWN
+        private const val FX_TAP_CAT = FX_OWN + 1
+        private const val FX_TAP_PERSON = FX_OWN + 2
+        /** What people by the road call back. */
+        private val HELLOS = arrayOf("AHLAN!", "HELLO!", "SALAM!", "YA HALA!", "WELCOME!")
         const val DOG_SLOT = 170.0
         const val EGG_SLOT = 300.0
 

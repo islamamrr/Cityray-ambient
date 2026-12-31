@@ -45,6 +45,9 @@ object News {
     }
 
     val releases = listOf(
+        Release(23, "2.5", "31 December 2026", RoadTripScene.CITY, listOf(
+            Stop("Say hello", "Tap the people by the road and they call back. Tap a cat and it tells you what it thinks.", Show.Landscape(RoadTripScene.CITY), 17.0),
+        )),
         Release(22, "2.4", "29 December 2026", RoadTripScene.CITY, listOf(
             Stop("Breakfast is served", "A ful cart by the kerb: a copper pot steaming, the ladle going, and somebody eating standing up.", Show.Egg(RoadTripScene.EGG_FUL), 8.0,
                 secret = "fulcart", hint = "Cairo, before noon. Follow the steam. Somebody is already eating standing up."),
