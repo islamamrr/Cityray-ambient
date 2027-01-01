@@ -168,7 +168,7 @@ class NewsWorld(w: Int, h: Int, private val found: (String) -> Boolean) : RoadTr
         rect(x + 7, y + 1, x + 12, y + 5, lit(0xF4F0E4)); rect(x + 8, y + 2, x + 11, y + 2, lit(0x505058)); rect(x + 8, y + 4, x + 10, y + 4, lit(0x505058)); rect(x + 2, y - 3, x + 5, y - 1, lit(0xA87850)); rect(x + 1, y - 4, x + 5, y - 3, lit(0x6A5A40))
         if (night > 0.2f) { for (yy in -6..6) for (xx in -12..0) { val d = xx * xx / 5 + yy * yy; if (d < 30) blend(x + xx, y + 5 + yy, 0xFFE0A0, 0.28f * night * (1 - d / 30f)) }; rect(x - 1, y + 4, x, y + 5, 0xFFF0B0) }
         hit(FX_BOY, x - 8, y - 12, x + 20, y + 16)
-        val f = latestFx(FX_BOY); if (f != null && t - f.start < 3) { bubble((x + 6).coerceIn(34, w - 34), y - 18, "EXTRA! EXTRA!"); spot("paperboy"); val q = t - f.start; if (q < 1.2) { val px = (f.x + q * 60).roundToInt(); val py = (f.y - q * 90 + 70 * q * q).roundToInt(); rect(px - 3, py - 2, px + 3, py + 2, 0xF8F4E8); rect(px - 2, py - 1, px + 2, py - 1, 0x606068); rect(px - 2, py + 1, px + 1, py + 1, 0x606068) } }
+        val f = latestFx(FX_BOY); if (f != null && t - f.start < 3) { bubble((x + 6).coerceIn(34, w - 34), y - 18, "اقرا الحادثة!"); spot("paperboy"); val q = t - f.start; if (q < 1.2) { val px = (f.x + q * 60).roundToInt(); val py = (f.y - q * 90 + 70 * q * q).roundToInt(); rect(px - 3, py - 2, px + 3, py + 2, 0xF8F4E8); rect(px - 2, py - 1, px + 2, py - 1, 0x606068); rect(px - 2, py + 1, px + 1, py + 1, 0x606068) } }
     }
 
     override fun drawFx() {

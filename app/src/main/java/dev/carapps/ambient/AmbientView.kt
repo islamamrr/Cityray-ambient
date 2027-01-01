@@ -20,6 +20,7 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import dev.carapps.ambient.scene.CampWorld
+import dev.carapps.ambient.scene.Speech
 import dev.carapps.ambient.scene.Cargo
 import dev.carapps.ambient.scene.Festival
 import dev.carapps.ambient.scene.Arcade
@@ -59,6 +60,26 @@ import kotlin.math.sin
  * road trip, a Cairo rooftop, a desert camp, the Red Sea, the moon and a map of Egypt.
  */
 class AmbientView(context: Context) : View(context) {
+
+    init { if (Speech.render == null) Speech.render = ::arabicPixels }
+
+    /** Draws one line of Arabic with the system font at [Speech.SIZE] pixels, as sharp on/off pixels. */
+    private fun arabicPixels(text: String): Speech.Mask? {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = Speech.SIZE; typeface = Typeface.DEFAULT_BOLD; color = Color.BLACK; textLocale = java.util.Locale("ar", "EG") }
+        val fm = p.fontMetricsInt
+        val w = kotlin.math.ceil(p.measureText(text)).toInt() + 2
+        val h = fm.descent - fm.ascent + 2
+        if (w <= 2 || h <= 0) return null
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(b).drawText(text, 1f, -fm.ascent.toFloat() + 1, p)
+        val px = IntArray(w * h); b.getPixels(px, 0, w, 0, 0, w, h); b.recycle()
+        val on = BooleanArray(w * h) { (px[it] ushr 24) > 110 }
+        // Trim empty rows, so the bubble hugs the letters.
+        val rows = (0 until h).filter { y -> (0 until w).any { on[y * w + it] } }
+        if (rows.isEmpty()) return null
+        val y0 = rows.first(); val y1 = rows.last(); val hh = y1 - y0 + 1
+        return Speech.Mask(w, hh, BooleanArray(w * hh) { on[(y0 + it / w) * w + it % w] })
+    }
 
     interface Listener {
         fun onThemeChanged(theme: Int)

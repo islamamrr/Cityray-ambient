@@ -327,7 +327,7 @@ class RoofWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.55f).toInt(), (h * 0.5
         rect(tx, g - 17, tx + 3, g - 13, 0xB8501E); put(tx, g - 17, 0xE8C8A0); put(tx + 3, g - 17, 0xE8C8A0); put(tx + 1, g - 16, 0xD87830)
         val fresh = fxActive(FX_TEA, 6.0)
         for (k in 0..(if (fresh) 7 else 3)) { val ph = (t * 0.45 + k / 4.0) % 1.0; blend(tx + 1 + (sin(t * 1.3 + ph * 6 + k) * 1.6).roundToInt(), g - 19 - (ph * (if (fresh) 18 else 11)).toInt(), 0xFFFFFF, (0.45 * (1 - ph)).toFloat()) }
-        if (fresh) { bubble(tx + 4, g - 40, "AAAH"); spot("tea") }
+        if (fresh) { bubble(tx + 4, g - 40, "آآآه"); spot("tea") }
         hits.add(Hit(FX_TEA, tx - 2, g - 22, tx + 6, g - 11))
         // Two chairs, one for you.
         for (cx in intArrayOf(x - 11, x + 32)) {
@@ -417,7 +417,7 @@ class RoofWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.55f).toInt(), (h * 0.5
         }
         if (meow) {
             val f = latestFx(FX_CAT)!!
-            if (f.seed % 3 == 0) sprite(Sprites.HEART, x + 2, g - 18 - ((t - f.start) * 4).toInt(), { 0xFF6A88 }) else bubble(x + 5, g - 22, if (f.seed % 3 == 1) "MEOW" else "PRRR")
+            if (f.seed % 3 == 0) sprite(Sprites.HEART, x + 2, g - 18 - ((t - f.start) * 4).toInt(), { 0xFF6A88 }) else bubble(x + 5, g - 22, if (f.seed % 3 == 1) "مياو" else "خرررر")
             spot("roofcat")
         }
         hits.add(Hit(FX_CAT, x - 4, g - 12, x + 14, g + 1))

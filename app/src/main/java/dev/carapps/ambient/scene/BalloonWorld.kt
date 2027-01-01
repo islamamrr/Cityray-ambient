@@ -172,7 +172,7 @@ class BalloonWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 
             fun box(x0: Double, y0: Double, x1: Double, y1: Double, c: Int) { rect((bx + x0 * u).toInt(), (y - y1 * u).toInt(), (bx + x1 * u).toInt(), (y - y0 * u).toInt(), c) }
             box(0.0, 0.0, 6.0, 2.0, b); box(0.0, 2.0, 2.0, 9.0, b); box(1.0, 2.0, 5.0, 5.0, a); box(1.0, 5.0, 3.4, 9.0, a); box(1.2, 9.0, 3.4, 12.0, a); box(0.6, 9.4, 1.2, 11.6, b) }
         hit(FX_COLOSSI, x, (y - 18 * sc).toInt(), (x + 24 * sc).toInt(), y); if (x in 0..w - 30 && sc > 0.8) spot("colossi")
-        val f = latestFx(FX_COLOSSI); if (f != null && t - f.start < 2.5) bubble((x + 12 * sc).toInt().coerceIn(30, w - 30), (y - 27 * sc).toInt(), "GOOD MORNING")
+        val f = latestFx(FX_COLOSSI); if (f != null && t - f.start < 2.5) bubble((x + 12 * sc).toInt().coerceIn(30, w - 30), (y - 27 * sc).toInt(), "صباح الفل")
     }
 
     private fun boat(x: Int, y: Int, sc: Double, far: Float) { val s2 = (11 * sc).toInt(); val c = shade(0xFFFFFF, far * 0.6f); for (k in 0..s2) for (q in 0..(s2 - k) / 2) put(x + q, y - 1 - k, c); rect(x - s2 / 3, y, x + s2 / 2, y + s2 / 10, shade(0x6A4630, far)) }
@@ -234,7 +234,7 @@ class BalloonWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 
             val by = y + max(3, r / 3); if (r > 9) { line(x - r / 6, y, x - r / 8, by, shade(0x5A4A40, 0.3f)); line(x + r / 6, y, x + r / 8, by, shade(0x5A4A40, 0.3f)) }
             rect(x - max(1, r / 7), by, x + max(1, r / 7), by + max(1, r / 5), shade(0x7A5434, 0.25f)); if (fire) { put(x, y + 1, 0xFFF0A0); put(x, y + 2, 0xFFB040) }
             hit(FX_HELLO + k, x - r, y - (r * 2.2).toInt(), x + r, by + 3)
-            if (e < 2.2) { bubble(x.coerceIn(20, w - 20), y - (r * 2.25).toInt() - 12, arrayOf("HELLO", "SABAH EL KHEIR", "YA HALA", "NICE CAR")[k % 4]); spot("balloons") }
+            if (e < 2.2) { bubble(x.coerceIn(20, w - 20), y - (r * 2.25).toInt() - 12, arrayOf("أهلا", "صباح الخير", "يا هلا", "عربية حلوة")[k % 4]); spot("balloons") }
         }
     }
 

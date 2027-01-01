@@ -116,7 +116,7 @@ class BazaarWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.50f).toInt(), (h * 0
         for (x in left..right) { val q = (x + (if ((x / 4) % 2 == 0) 0 else 2)) % 8; rect(x, top + 11, x, top + 15, shade(if (q < 4) 0x3A6A8A else 0xD8B060, 0.05f)); put(x, top + 10, shade(0xF0DCB4, 0.05f)); put(x, top + 16, shade(0x8A6A48, 0.05f)) }
         for (s2 in intArrayOf(-1, 1)) { val rx = cx + s2 * 42; val ry = spring - 6; disc(rx, ry, 7f, shade(0x9A5C48, 0.05f)); disc(rx, ry, 5.4f, shade(a, 0.05f)); for (k in 0..7) { val q = k * PI / 4; put(rx + (cos(q) * 3.4).roundToInt(), ry + (sin(q) * 3.4).roundToInt(), shade(0x3A6A8A, 0.05f)) }; disc(rx, ry, 1.4f, shade(0xD8B060, 0.05f)) }
         drawFanous(cx, spring - 6, 13)
-        hit(FX_GATE, cx - hw, top, cx + hw, g - 16); val f = latestFx(FX_GATE); if (f != null && t - f.start < 2.8) { bubble(cx, top + 24, "OPEN SINCE 1382"); spot("khangate") }
+        hit(FX_GATE, cx - hw, top, cx + hw, g - 16); val f = latestFx(FX_GATE); if (f != null && t - f.start < 2.8) { bubble(cx, top + 24, "فاتحين من سنة ١٣٨٢"); spot("khangate") }
     }
 
     /** Half the width of the arch at [y]: straight below the spring line, pointed above it. */
@@ -168,7 +168,7 @@ class BazaarWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.50f).toInt(), (h * 0
         return true
     }
 
-    private fun closedSays(kind: Int, x: Int, bw: Int) { val f = latestFx(kind); if (f != null && t - f.start < 2) bubble(x + bw / 2, g - 40, "OPEN AT 9") }
+    private fun closedSays(kind: Int, x: Int, bw: Int) { val f = latestFx(kind); if (f != null && t - f.start < 2) bubble(x + bw / 2, g - 40, "بنفتح الساعة ٩") }
 
     private fun drawSpices(x: Int) {
         val bw = 50; hit(FX_SPICE, x, g - 58, x + bw, g)
@@ -178,7 +178,7 @@ class BazaarWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.50f).toInt(), (h * 0
         val f = latestFx(FX_SPICE); val e = if (f == null) 99.0 else t - f.start
         val cols = intArrayOf(0xC8322A, 0xF0A81E, 0xE0C43A, 0x7A3048, 0x7E9A44)
         for (k in 0..4) { val sx = x - 2 + k * 10; rect(sx, g - 5, sx + 8, g + 3, warm(0xC8A878, 0.7f)); rect(sx, g - 6, sx + 8, g - 5, warm(0xE4CCA0, 0.7f)); for (q in 0..6) rect(sx + 1 + q / 2, g - 7 - q, sx + 7 - q / 2, g - 7 - q, warm(cols[k].let { if (q % 2 == 0) it else mix(it, 0xFFFFFF, 0.12f) }, 0.7f)); if (e < 3) for (q in 0..9) { val a = rnd(q + k * 11, 2030) * PI; val r = e * (8 + rnd(q + k * 11, 2031) * 14); blend((sx + 4 + cos(a) * r).roundToInt(), (g - 13 - sin(a) * r).roundToInt(), cols[k], ((1 - e / 3) * 0.9).toFloat()) } }
-        if (e < 2.6) { bubble(x + 32, g - 78, "CUMIN? SAFFRON?"); spot("spices") }
+        if (e < 2.6) { bubble(x + 32, g - 78, "كمون؟ زعفران؟"); spot("spices") }
     }
 
     private fun drawCopper(x: Int) {
@@ -191,7 +191,7 @@ class BazaarWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.50f).toInt(), (h * 0
         val hy = if (down) g - 7 else g - 16; line(sx + 6, g - 9, sx + 11, hy, warm(0xA87850, 0.8f)); rect(sx + 10, hy - 2, sx + 13, hy, warm(0x50545C, 0.6f))
         rect(sx + 9, g - 5, sx + 19, g - 4, warm(0xF0AC58, 0.9f)); rect(sx + 11, g - 3, sx + 17, g, warm(0x6A4A30, 0.6f)); if (down) for (q in 0..(if (busy) 5 else 1)) blend(sx + 13 + (rnd(q + (t * 9).toInt(), 2040) * 9 - 3).toInt(), g - 7 - (rnd(q + (t * 9).toInt(), 2041) * 6).toInt(), 0xFFF0A0, 0.9f)
         rect(x + 38, g - 12, x + 43, g - 2, warm(0xD88840, 0.9f)); rect(x + 39, g - 16, x + 42, g - 13, warm(0xE8A050, 0.9f)); rect(x + 36, g - 10, x + 37, g - 7, warm(0xC87838, 0.9f)); line(x + 43, g - 9, x + 46, g - 13, warm(0xC87838, 0.9f))
-        if (busy) { bubble(x + bw / 2, g - 78, "TINK TINK TINK"); spot("copper") }
+        if (busy) { bubble(x + bw / 2, g - 78, "طن طن طن"); spot("copper") }
     }
 
     private fun drawLanternShop(x: Int) {
@@ -206,7 +206,7 @@ class BazaarWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.50f).toInt(), (h * 0
         }
         // The big ones stand on the ground.
         for (k in 0..2) drawFanous(x + 7 + k * 18, g + 2, 13 + k % 2 * 3)
-        if (e < 2.6) { bubble(x + bw / 2, g - 78, "PICK A COLOUR"); spot("lamps") }
+        if (e < 2.6) { bubble(x + bw / 2, g - 78, "اختار لونك"); spot("lamps") }
     }
 
     private fun drawTarboosh(x: Int) {
@@ -220,7 +220,7 @@ class BazaarWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.50f).toInt(), (h * 0
         man(x + 14, g - 1, 0x4A5A6A, 0); hat(x + 12, g - 17)
         // The brass press that has shaped them for a hundred years.
         rect(x + 23, g - 9, x + 29, g - 1, warm(0xC89038, 0.8f)); rect(x + 25, g - 15, x + 27, g - 9, warm(0xE0B058, 0.8f)); rect(x + 21, g - 16 + (if (sin(t * 1.4) > 0) 1 else 0), x + 31, g - 15 + (if (sin(t * 1.4) > 0) 1 else 0), warm(0x8A6430, 0.8f))
-        if (e < 2.4) { bubble((x + bw / 2).coerceAtMost(w - 32), g - 78, "TRY ONE ON"); spot("tarboosh") }
+        if (e < 2.4) { bubble((x + bw / 2).coerceAtMost(w - 32), g - 78, "جرب واحد"); spot("tarboosh") }
     }
 
     /** Somebody standing, drawn from the feet up. [cap] 0 leaves the head bare. */
@@ -281,7 +281,7 @@ class BazaarWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.50f).toInt(), (h * 0
         val e = t % 95; val c = shade(0x3A3438, 0f); val pal = { ch: Char -> if (ch == 'E') 0xF0E060 else c }
         val x = if (e < 40) carLeft - 26 else if (e < 62) (carLeft - 26 - (e - 40) * 7).roundToInt() else (-20 + (e - 62) * (carLeft - 6) / 33.0).roundToInt(); val y = carFloor - 1
         if (e < 40) { rect(x, y - 4, x + 10, y, c); rect(x + 9, y - 7, x + 13, y - 3, c); put(x + 9, y - 8, c); put(x + 13, y - 8, c); line(x, y, x + 6, y + 1, c); val br = if (sin(t * 1.5) > 0) 1 else 0; rect(x + 2, y - 4 - br, x + 7, y - 4, c) } else sprite(Sprites.CAT, x, y - 8, pal, flip = e < 62)
-        hit(FX_CAT, x - 2, y - 10, x + 14, y + 1); val f = latestFx(FX_CAT); if (f != null && t - f.start < 2) { bubble((x + 8).coerceAtLeast(22), y - 22, if (e < 40) "ZZZ" else "MY STREET"); spot("khancat") }
+        hit(FX_CAT, x - 2, y - 10, x + 14, y + 1); val f = latestFx(FX_CAT); if (f != null && t - f.start < 2) { bubble((x + 8).coerceAtLeast(22), y - 22, if (e < 40) "ZZZ" else "ده شارعي"); spot("khancat") }
     }
 
     // ---------- The coffee house, right in front of us ----------
@@ -302,7 +302,7 @@ class BazaarWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.50f).toInt(), (h * 0
         // A blue enamel pot and little glasses with mint.
         rect(x - 5, y - 28, x + 3, y - 21, warm(0x3A6AB0, 0.5f)); rect(x - 3, y - 30, x + 1, y - 29, warm(0x3A6AB0, 0.5f)); put(x - 1, y - 31, warm(0xF4F0E4, 0.5f)); line(x + 4, y - 24, x + 7, y - 28, warm(0x3A6AB0, 0.5f))
         for (d in intArrayOf(-14, 12)) { rect(x + d, y - 26, x + d + 3, y - 21, warm(0xB8501E, 0.6f)); rect(x + d, y - 27, x + d + 3, y - 27, warm(0xE8E8E0, 0.5f)); put(x + d + 1, y - 28, warm(0x5AA848, 0.4f)); put(x + d + 2, y - 29, warm(0x5AA848, 0.4f)); for (k in 0..3) { val p = (t * 0.4 + k / 4.0 + d) % 1.0; blend((x + d + 1 + sin(p * 6 + k) * 1.5).roundToInt(), (y - 30 - p * 13).roundToInt(), 0xFFFFFF, (0.4 * (1 - p)).toFloat()) } }
-        hit(FX_MINT, x - 22, y - 32, x + 22, y - 12); val f = latestFx(FX_MINT); if (f != null && t - f.start < 2.4 && (f.x < w / 2) == (n == 0)) { bubble(x, y - 46, if (n == 0) "TEA WITH MINT" else "SUGAR? THREE"); spot("mint") }
+        hit(FX_MINT, x - 22, y - 32, x + 22, y - 12); val f = latestFx(FX_MINT); if (f != null && t - f.start < 2.4 && (f.x < w / 2) == (n == 0)) { bubble(x, y - 46, if (n == 0) "شاي بالنعناع" else "سكر؟ تلاتة"); spot("mint") }
     }
 
     /** Somebody on a wicker chair, back to us, watching the street go by. */

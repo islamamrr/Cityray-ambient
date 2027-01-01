@@ -90,7 +90,7 @@ class MoonWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.56f).toInt(), (h * 0.5
         for (dy in -46..46) for (dx in -46..46) { val d = sqrt((dx * dx + dy * dy).toDouble()); if (d > 31 && d < 44) blend(ex + dx, ey + dy, 0x6AB8FF, (0.20 * (1 - (d - 31) / 13)).toFloat()) }
         if (abs(t - globeAt) > 0.4) { globeAt = t; paintGlobe() }
         for (dy in -31..31) for (dx in -31..31) { val c = globe[(dy + 31) * 63 + dx + 31]; if (c != 0) put(ex + dx, ey + dy, c) }
-        if (fxActive(FX_EARTH, 6.0)) { bubble(ex, ey - 48, "HOME"); spot("home") }
+        if (fxActive(FX_EARTH, 6.0)) { bubble(ex, ey - 48, "البيت"); spot("home") }
         hits.add(Hit(FX_EARTH, ex - 31, ey - 31, ex + 31, ey + 31))
     }
 
@@ -203,13 +203,13 @@ class MoonWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.56f).toInt(), (h * 0.5
                     rect(x + 4, g - 28, x + 20, g - 17, grey); rect(x + 7, g - 26, x + 11, g - 22, 0x182438); rect(x + 14, g - 25, x + 17, g - 19, lit(0x8A92A0)); line(x + 12, g - 29, x + 16, g - 38, leg); put(x + 16, g - 39, if ((t * 1.5).toInt() % 2 == 0) 0xFF5050 else leg)
                     line(x, g - 10, x - 7, g, leg); line(x + 24, g - 10, x + 31, g, leg); rect(x - 9, g, x - 5, g, leg); rect(x + 29, g, x + 33, g, leg); rect(x + 10, g - 7, x + 14, g - 4, leg)
                     hits.add(Hit(FX_LANDER, x - 8, g - 40, x + 32, g))
-                    if (fxActive(FX_LANDER, 3.0)) { bubble(x + 12, g - 52, "HOUSTON"); spot("lander") }
+                    if (fxActive(FX_LANDER, 3.0)) { bubble(x + 12, g - 52, "يا هيوستن!"); spot("lander") }
                 }
                 1 -> { // the flag, which waves here all the same
                     for (j in 0..32) put(x, g - j, lit(0xD8DCE0)); for (dx in 1..18) { val wv = (sin(t * 1.2 + dx * 0.4) * 1.1).roundToInt(); for (dy in 0..11) put(x + dx, g - 32 + dy + wv, lit(if (dy < 4) 0xD02838 else if (dy < 8) 0xFFFFFF else 0x20202A)); if (dx in 8..10) for (dy in 5..6) put(x + dx, g - 32 + dy + wv, lit(0xE0B038)) }; spot("moonflag")
                 }
                 2 -> { // an astronaut hopping about
-                    val hop = abs(sin(t * 0.9)) * 11; sprite(Sprites.ASTRONAUT, x, (g - Sprites.ASTRONAUT.size + 1 - hop).roundToInt(), { ch -> when (ch) { 'V', 'G' -> 0xE8B850; 'K', 'E' -> 0x30343E; '.' -> 0; else -> lit(0xF0F2F6) } }); if (abs(x - carLeft - 30) < 80) bubble(x + 5, g - 32 - hop.toInt(), "NICE CAR"); for (dx in 1..8) blend(x + dx, g + 1, 0x000000, 0.3f)
+                    val hop = abs(sin(t * 0.9)) * 11; sprite(Sprites.ASTRONAUT, x, (g - Sprites.ASTRONAUT.size + 1 - hop).roundToInt(), { ch -> when (ch) { 'V', 'G' -> 0xE8B850; 'K', 'E' -> 0x30343E; '.' -> 0; else -> lit(0xF0F2F6) } }); if (abs(x - carLeft - 30) < 80) bubble(x + 5, g - 32 - hop.toInt(), "عربية حلوة"); for (dx in 1..8) blend(x + dx, g + 1, 0x000000, 0.3f)
                 }
                 3 -> { // someone looks out of a crater
                     val near = abs(x - carLeft - 30) in 20..150; val up = if (near) 6 + (sin(t * 2) * 1.5).roundToInt() else 0
