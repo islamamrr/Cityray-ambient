@@ -163,7 +163,7 @@ class CampWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.56f).toInt(), (h * 0.6
             rect(gx + 29, gy - (if (sip) 12 else 7), gx + 30, gy - (if (sip) 10 else 5), 0xC05A24)
         }
         val chat = latestFx(FX_FRIENDS)
-        if (chat != null && t - chat.start < 3.5) { bubble(gx + (if (chat.seed % 2 == 0) 6 else 26), gy - 27, arrayOf("YALLA", "MORE TEA", "WHAT A SKY", "LISTEN", "HABIBI")[Math.floorMod(chat.seed, 5)]); spot("friends") }
+        if (chat != null && t - chat.start < 3.5) { bubble(gx + (if (chat.seed % 2 == 0) 6 else 26), gy - 27, arrayOf("يلا", "شاي تاني", "إيه السما دي!", "اسمع", "حبيبي")[Math.floorMod(chat.seed, 5)]); spot("friends") }
         hits.add(Hit(FX_FRIENDS, gx, gy - 16, gx + 34, gy))
     }
 
@@ -262,7 +262,7 @@ class CampWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.56f).toInt(), (h * 0.6
         for (k in 0..4) { p(8 - k / 3, -9 - k + tw, c); p(9 - k / 3, -9 - k, ear); p(11 + k / 4, -9 - k, c); p(10 + k / 4, -9 - k, ear) }
         for (k in 0..5) { p(1 - k, -5 + (if (k > 2) 1 else 0), if (k > 3) shade(0x5A4030, 0f) else c); p(1 - k, -4, if (k > 3) shade(0x5A4030, 0f) else c) }
         if (night > 0.6f && !walking && (t % 5) < 4.8) put(ix + 10, y - 7, 0xD0FFB0)
-        if (tapped != null && t - tapped.start < 0.9) bubble(ix + 10, y - 24, "YIP")
+        if (tapped != null && t - tapped.start < 0.9) bubble(ix + 10, y - 24, "ييب")
         spot("fennec")
         hits.add(Hit(FX_FENNEC, ix - 2, y - 14, ix + 14, y + 1))
     }

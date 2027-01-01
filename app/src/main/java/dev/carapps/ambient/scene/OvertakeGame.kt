@@ -71,7 +71,7 @@ class OvertakeGame(w: Int, h: Int) : SeatWorld(w, h), Arcade {
         val y = horizon - 46
         for (k in 0..2) sprite(Sprites.HEART, w / 2 - 17 + k * 12, y, { if (k < lives) 0xFF5A78 else 0x50505C })
         if (t - pointAt < 0.6) TinyFont.draw(this, "+1", w / 2 - 4, y - 10 - ((t - pointAt) * 14).toInt(), 0xFFE880)
-        if (t - bumpAt < 0.45) { val a = (0.45 - (t - bumpAt)).toFloat(); for (yy in 0 until h) for (x in 0 until w) blend(x, yy, 0xE03030, a * 0.5f); bubble(w / 2, horizon + 40, "CRUNCH") }
+        if (t - bumpAt < 0.45) { val a = (0.45 - (t - bumpAt)).toFloat(); for (yy in 0 until h) for (x in 0 until w) blend(x, yy, 0xE03030, a * 0.5f); bubble(w / 2, horizon + 40, "طاخ!") }
         if (!started) { bubble(w / 4, horizon + 30, "TAP LEFT"); bubble(w * 3 / 4, horizon + 30, "TAP RIGHT"); bubble(w / 2, horizon - 24, "CHANGE LANES TO OVERTAKE") }
         if (over) { bubble(w / 2, horizon - 24, if (score >= best && score > 0) "NEW BEST: $score" else "$score PASSED, BEST $best"); if (t - overAt > 0.8) bubble(w / 2, horizon - 8, "TAP TO GO AGAIN") }
     }

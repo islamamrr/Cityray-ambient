@@ -668,7 +668,7 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
     private fun drawFelucca(x: Int, waterY: Int, seed: Int) {
         hit(FX_TAP_BOAT, x - 2, waterY - 14, x + 12, waterY + 2)
         val tb = latestFx(FX_TAP_BOAT)
-        if (tb != null && t - tb.start < 1.6 && abs(tb.x - x) < 14) bubble(x + 5, waterY - 20, "AHLAN!")
+        if (tb != null && t - tb.start < 1.6 && abs(tb.x - x) < 14) bubble(x + 5, waterY - 20, "أهلا!")
         val sail = shade(0xF2EEE2, 0.18f)
         val sailShade = shade(0xD8D2C4, 0.18f)
         val hull = shade(0x6A4A34, 0.18f)
@@ -830,7 +830,7 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
         if (toot != null && t - toot.start < 2.5) {
             // The driver sounds the horn; a puff rises from the engine.
             val lx = if (oncoming) x0 + 4 else x0 + len - 6
-            bubble(lx, y - 10, "TOOT TOOT")
+            bubble(lx, y - 10, "توت توت")
             val e2 = t - toot.start
             for (k in 0..3) blend(lx + k - 2, y - 2 - (e2 * 6).toInt() - k, 0xF4F4F4, (0.6 * (1 - e2 / 2.5)).toFloat())
         }
@@ -999,7 +999,7 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
                 sprite(frame, x, y - frame.size + 1 - (if (said) 1 else 0), { ch -> if (ch == 'E') (if (night > 0.5f) 0xC8F070 else 0x2A2A20) else fur })
                 if (sin(t * (if (said) 9 else 3) + c) > 0.3) put(x + 10, y - 5, fur)
                 hit(FX_TAP_CAT, x, y - frame.size, x + 12, y)
-                if (said) { bubble(x + 6, y - frame.size - 9, if (c % 3 == 0) "MRRP?" else "MEOW"); spot("roadcat") }
+                if (said) { bubble(x + 6, y - frame.size - 9, if (c % 3 == 0) "نياو؟" else "مياو"); spot("roadcat") }
             }
             kind == 1 -> { // someone waving as we pass
                 val near = abs(x - (carLeft + 30)) < 70
@@ -1200,7 +1200,7 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
         TinyFont.draw(this, text, x + 2, baseY - 18, shade(0xF2F4F0, 0.05f))
         hit(FX_TAP_SIGN, x - 1, baseY - 21, x + tw + 4, baseY)
         val tp = latestFx(FX_TAP_SIGN)
-        if (tp != null && t - tp.start < 1.6 && abs(tp.x - (x + tw / 2)) < tw) bubble(x + tw / 2, baseY - 30, "ARE WE THERE YET?")
+        if (tp != null && t - tp.start < 1.6 && abs(tp.x - (x + tw / 2)) < tw) bubble(x + tw / 2, baseY - 30, "لسه كتير؟")
     }
 
     /** A roadside billboard showing the cover of the song that's playing. */
@@ -1211,7 +1211,7 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
         val frame = shade(0x2A2C34, 0.05f)
         val top = baseY - 12 - n - 2
         hit(FX_TAP_BILLBOARD, x - 1, top, x + n, baseY)
-        if (fxActive(FX_TAP_BILLBOARD, 1.2)) bubble(x + n / 2, top - 8, "NEXT!")
+        if (fxActive(FX_TAP_BILLBOARD, 1.2)) bubble(x + n / 2, top - 8, "اللي بعده!")
         for (k in 1..12) { put(x + 4, baseY - k, post); put(x + n - 3, baseY - k, post) }
         rect(x - 1, top, x + n, top + n + 1, frame)
         val lit = night > 0.35f
@@ -1468,7 +1468,7 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
             for (dx in 0..len step 3) blend(x + dx, y + 1, 0xFFFFFF, 0.22f + 0.2f * sin(t * 2 + dx).toFloat().coerceAtLeast(0f))
             hit(FX_TAP_SHIP, x, y - 34, x + len, y)
             val horn = latestFx(FX_TAP_SHIP)
-            if (horn != null && t - horn.start < 3) bubble((bridge + 6).coerceIn(30, w - 30), y - 46, "BWAAAAMP")
+            if (horn != null && t - horn.start < 3) bubble((bridge + 6).coerceIn(30, w - 30), y - 46, "بووووووم")
             if (p in 0.4..0.6) spot("ship")
         }
     }
@@ -1645,7 +1645,7 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
             val r = 2 + e * 1.3 * (0.5 + rnd(k, 510))
             disc((mx - e * 3 * rnd(k, 511) - k).roundToInt(), (my - e * 1.6 * rnd(k, 512)).roundToInt(), r.toFloat(), mix(shade(0xE8E4DC, 0.1f), 0xFFC070, (0.4 * (1 - e / 2)).toFloat().coerceAtLeast(0f)), (0.4 * (1 - e / 7)).toFloat())
         }
-        if (e in 0.1..2.2) bubble(mx - 6, my - 18, "BOOM")
+        if (e in 0.1..2.2) bubble(mx - 6, my - 18, "بوم")
         spot("cannon")
     }
 
@@ -1920,14 +1920,14 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
         if (kind == 6) {
             // Easter egg: another white Cityray says hello.
             sprite(rows, x, y + 4, pal, flip = true)
-            if (abs(x - carLeft) < 60) bubble(x + 20, y - 6, "HI!")
+            if (abs(x - carLeft) < 60) bubble(x + 20, y - 6, "أهلا!")
             return
         }
         sprite(rows, x, y, pal, flip = true)
         hit(FX_TAP_TRAFFIC, x, y, x + sw, bottom)
         if (fxActive(FX_TAP_TRAFFIC, 1.6)) {
             // It answers: a flash of the headlights and a honk (a bell from a bike, a bray from a donkey).
-            val say = when (kind) { 4 -> "DRING!"; 5 -> "HEE-HAW"; 3 -> "TOOT!"; else -> "BEEP BEEP" }
+            val say = when (kind) { 4 -> "ترن ترن!"; 5 -> "هيء هااء"; 3 -> "توت!"; else -> "بيب بيب" }
             bubble(x + sw / 2, y - 8, say)
             if (!slow && ((t * 8).toInt() % 2 == 0)) for (dx in 1..14) for (yy in bottom - 6..bottom - 3) blend(x - dx, yy, 0xFFF4C8, 0.45f * (1f - dx / 15f))
         }
@@ -2037,9 +2037,9 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
         sprite(frame, x.roundToInt(), y - jump, { ch -> if (ch == 'E') 0x1A1A1A else fur })
         hit(FX_TAP_DOG, x.roundToInt(), y, x.roundToInt() + frame[0].length, y + frame.size)
         if (pat != null && t - pat.start < 1.6) {
-            bubble(x.roundToInt() + 10, y - 8, "WOOF!")
+            bubble(x.roundToInt() + 10, y - 8, "هو هو!")
             sprite(Sprites.HEART, x.roundToInt() + 4, y - 16 - ((t - pat.start) * 4).toInt(), { 0xFF6A8A }, alpha = 0.9f)
-        } else if (e in 6.0..7.5) bubble(x.roundToInt() + 10, y - 8, "WOOF")
+        } else if (e in 6.0..7.5) bubble(x.roundToInt() + 10, y - 8, "هو هو")
     }
 
     // =====================================================================
@@ -2156,7 +2156,7 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
                 if (e in 3.0..15.0) {
                     val frame = if ((t * 3).toInt() % 2 == 0) Sprites.ALIEN_A else Sprites.ALIEN_B
                     sprite(frame, ix - 3, iy - 6, { ch -> if (ch == 'E') 0x101010 else 0x7CE07C })
-                    if (e in 6.0..10.0) bubble(ix + 8, iy - 14, "HI")
+                    if (e in 6.0..10.0) bubble(ix + 8, iy - 14, "هاي")
                 }
             }
             EGG_ASTRONAUT -> {
@@ -2460,7 +2460,7 @@ open class RoadTripScene(w: Int, h: Int) : PixelWorld(w, h, (h * 0.530f).toInt()
         private const val FX_TAP_CAT = FX_OWN + 1
         private const val FX_TAP_PERSON = FX_OWN + 2
         /** What people by the road call back. */
-        private val HELLOS = arrayOf("AHLAN!", "HELLO!", "SALAM!", "YA HALA!", "WELCOME!")
+        private val HELLOS = arrayOf("أهلا!", "ازيك!", "سلام!", "يا هلا!", "منور!")
         const val DOG_SLOT = 170.0
         const val EGG_SLOT = 300.0
 

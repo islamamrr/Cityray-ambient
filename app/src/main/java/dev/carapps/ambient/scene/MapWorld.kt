@@ -220,7 +220,7 @@ class MapWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.29f).toInt(), (h * 0.30
         if (night > 0.35f) for (k in 1..12) for (dy in -k / 4..k / 4) blend(x + dir * (9 + k), y - 2 + dy, 0xFFE8A0, 0.4f * (1 - k / 13f))
         if (musicPlaying) { val ph = (t * 0.6) % 1.0; sprite(Sprites.NOTE, x + 4, y - 14 - (ph * 10).toInt(), { 0xFFE080 }, alpha = (1 - ph).toFloat()) }
         hits.add(Hit(FX_CAR, x - 10, y - 8, x + 10, y + 3))
-        val tapE = latestFx(FX_CAR); if (tapE != null && t - tapE.start < 2.5) bubble(x.coerceIn(20, w - 20), y - 20, if (tapE.seed % 2 == 0) "BEEP!" else "VROOM")
+        val tapE = latestFx(FX_CAR); if (tapE != null && t - tapE.start < 2.5) bubble(x.coerceIn(20, w - 20), y - 20, if (tapE.seed % 2 == 0) "بيب!" else "فرووووم")
         for (s2 in sights) if (asked(s2.name)) bubble(s2.x.coerceIn(28, w - 28), s2.y - 15, s2.name)
         pos.let { if (it.laps > 0) spot("lap") }
     }

@@ -317,7 +317,7 @@ class ReefWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.55f).toInt(), (h * 0.5
         for (k in 0..11) for (q in 0..2) put(x - 5 + k / 2 + q, y + 3 + (k * (0.55 + f * 0.65)).roundToInt(), if (k % 3 == 0) dk else skin)
         for (k in 0..5) { put(x + 10 + k, y + 2 + (k * (0.3 - f * 0.4)).roundToInt(), skin); put(x + 10 + k, y + 3 + (k * (0.3 - f * 0.4)).roundToInt(), skin) }
         spot("turtle"); hits.add(Hit(FX_TURTLE, x - 17, y - 8, x + 14, y + 8))
-        val hi = latestFx(FX_TURTLE); if (hi != null && t - hi.start < 3) bubble(x - 8, y - 20, "HELLO")
+        val hi = latestFx(FX_TURTLE); if (hi != null && t - hi.start < 3) bubble(x - 8, y - 20, "أهلا")
     }
 
     // ---------- Your submarine ----------

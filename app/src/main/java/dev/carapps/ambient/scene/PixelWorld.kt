@@ -918,9 +918,9 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
                 sprite(Sprites.NOTE, nx, ny, { colors[Math.floorMod(i, 4)] }, alpha = (1 - age / 3.2).toFloat() * 0.85f)
             }
         }
-        if (hop != null && t - hop.start < 1.4) bubble(left + 40, top - 10, "BEEP!")
+        if (hop != null && t - hop.start < 1.4) bubble(left + 40, top - 10, "بيب!")
         else if (t - hornAt < 1.4) {
-            bubble(left + 52, top - 10, "BEEP!")
+            bubble(left + 52, top - 10, "بيب!")
             // Sound rings from the front of the car.
             val e = t - hornAt
             for (k in 0..2) {
@@ -1177,7 +1177,7 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
         sprite(Sprites.SAUCER, x.roundToInt() - 7, y.roundToInt(), { ch ->
             when (ch) { 'G' -> 0x9FE8C8; 'K' -> 0x8A93A8; 'Y' -> if (blink) 0xFFE070 else 0xFF8060; else -> 0 }
         })
-        if (e in 6.0..8.0) bubble(x.roundToInt() + 6, y.roundToInt() - 6, "OOPS")
+        if (e in 6.0..8.0) bubble(x.roundToInt() + 6, y.roundToInt() - 6, "يا لهوي")
     }
 
     // =====================================================================
@@ -1366,7 +1366,7 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
             put(sx + 1, y - 1 - hop, face); put(sx + 5, y - 1 - hop, face); put(sx + 1, y - hop, face); put(sx + 5, y - hop, face)
             rect(sx + 7, y - 6 - hop, sx + 8, y - 4 - hop, face); put(sx + 6, y - 6 - hop, face)
         }
-        if (sin(t * 0.7 + seed) > 0.93) bubble(x + 10, y - 16, "BAAA")
+        if (sin(t * 0.7 + seed) > 0.93) bubble(x + 10, y - 16, "ماااء")
     }
 
     protected fun drawLitTree(x: Int, y: Int, seed: Int) {
@@ -1431,7 +1431,10 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
         }
     }
 
-    protected fun bubble(x: Int, y: Int, text: String) {
+    protected fun bubble(x: Int, y: Int, text0: String) {
+        val m = if (Speech.isArabic(text0)) Speech.mask(text0) else null
+        if (m != null) { arabicBubble(x, y, m); return }
+        val text = if (Speech.isArabic(text0)) "..." else text0
         val tw = TinyFont.width(text)
         val x0 = x - tw / 2 - 2
         rect(x0, y - 1, x0 + tw + 3, y + 5, 0xF6F4EE)
@@ -1439,6 +1442,19 @@ abstract class PixelWorld(w: Int, h: Int, protected val horizon: Int, protected 
         rect(x0 + 1, y + 6, x0 + tw + 2, y + 6, 0xF6F4EE)
         put(x0 + 3, y + 7, 0xF6F4EE); put(x0 + 2, y + 8, 0xF6F4EE)
         TinyFont.draw(this, text, x0 + 2, y, 0x22202A)
+    }
+
+    /** A bubble for a line in Arabic letters: as wide as it needs, ending where a Latin one ends. */
+    private fun arabicBubble(x: Int, y: Int, m: Speech.Mask) {
+        val x0 = x - m.w / 2 - 2
+        val top = y + 5 - m.h
+        val paper = 0xF6F4EE
+        rect(x0, top - 1, x0 + m.w + 3, y + 5, paper)
+        rect(x0 + 1, top - 2, x0 + m.w + 2, top - 2, paper)
+        rect(x0 + 1, y + 6, x0 + m.w + 2, y + 6, paper)
+        // The tail on the right, where an Arabic line starts.
+        put(x0 + m.w, y + 7, paper); put(x0 + m.w + 1, y + 8, paper)
+        for (j in 0 until m.h) for (i in 0 until m.w) if (m.on[j * m.w + i]) put(x0 + 2 + i, top + j, 0x22202A)
     }
 
     protected fun dimAll(f: Float) {

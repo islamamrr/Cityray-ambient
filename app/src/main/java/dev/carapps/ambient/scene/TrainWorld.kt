@@ -119,7 +119,7 @@ class TrainWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
     private fun dovecote(x: Int, g: Int, seed: Int) {
         val hh = 34 + (rnd(seed, 2130) * 8).toInt(); val a = shade(0xF2E6CC, 0.2f); val b = shade(0xCDB998, 0.22f)
         for (k in 0..hh) { val hw = (6.5 * (1 - Math.pow(k / (hh + 3.0), 2.4))).roundToInt().coerceAtLeast(1); for (dx in -hw..hw) put(x + dx, g - k, if (k > 4 && k % 4 == 1 && Math.floorMod(dx + k / 4, 3) == 0) shade(0x5A4636, 0.2f) else if (dx > hw / 3) b else a); if (k > 8 && k % 8 == 0) { put(x - hw - 1, g - k, shade(0x7A5A3E, 0.2f)); put(x + hw + 1, g - k, shade(0x7A5A3E, 0.2f)) } }
-        if (night > 0.5f) { hit(FX_DOVES, x - 7, g - hh, x + 7, g); val z = latestFx(FX_DOVES); if (z != null && t - z.start < 2 && abs(z.x - x) < 26) bubble(x.coerceIn(20, w - 20), g - hh - 12, "COO"); return }
+        if (night > 0.5f) { hit(FX_DOVES, x - 7, g - hh, x + 7, g); val z = latestFx(FX_DOVES); if (z != null && t - z.start < 2 && abs(z.x - x) < 26) bubble(x.coerceIn(20, w - 20), g - hh - 12, "كوكو"); return }
         val f = latestFx(FX_DOVES); val out = f != null && t - f.start < 9 && abs(f.x - x) < 60
         for (k in 0..(if (out) 11 else 3)) { val q = t * (0.9 + 0.05 * k) + k * 0.55 + seed; val r = if (out) 16 + k * 2.4 else 12.0 + k; val px = (x + kotlin.math.cos(q) * r * 1.4).roundToInt(); val py = (g - hh - 4 + sin(q) * r * 0.4 - (if (out) min(1.0, t - f!!.start) * 12 else 0.0)).roundToInt(); val c = shade(0xFFFFFF, 0.05f); put(px, py, c); val up = if ((t * 7 + k).toInt() % 2 == 0) -1 else 1; put(px - 1, py + up, c); put(px + 1, py + up, c) }
         hit(FX_DOVES, x - 7, g - hh, x + 7, g); if (out && t - f!!.start < 3) spot("dovecote")
@@ -138,7 +138,7 @@ class TrainWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
         cells(0.5, 13, 20) { c, x -> if (rnd(c, 2141) < 0.5f) { val hh = 4 + (rnd(c, 2142) * 6).toInt(); val sw = if (sin(t * 1.3 + c) > 0.4) 1 else 0; rect(x, canal - hh, x, canal + 1, shade(0x5E8A44, 0.12f)); put(x + 1 + sw, canal - hh, shade(0xC8B070, 0.12f)); put(x + 2, canal - hh / 2, shade(0x6E9A50, 0.12f)) } }
         cells(0.5, 330, 40) { c, x -> if (c % 2 == 0) waterWheel(x + 60, canal + 5) else { // buffalo up to their necks, which is how they like it
             for (k in 0..2) { val bx = x + 80 + k * 21; val by = canal + 6 + k % 2 * 2; val nod = if (sin(t * 0.9 + k * 2) > 0.7) 1 else 0; val bk = shade(0x3A3438, 0.06f); rect(bx, by - 3, bx + 9, by, bk); rect(bx + 10, by - 6 + nod, bx + 14, by - 2 + nod, bk); put(bx + 9, by - 7 + nod, shade(0x8A8078, 0.06f)); put(bx + 14, by - 7 + nod, shade(0x8A8078, 0.06f)); put(bx + 13, by - 4 + nod, 0xE8E0D0); blend(bx - 2, by + 1, 0xFFFFFF, 0.4f); blend(bx + 11, by + 1, 0xFFFFFF, 0.4f); if (k == 1 && night < 0.5f) { rect(bx + 3, by - 6, bx + 5, by - 4, 0xFCFCFC); put(bx + 6, by - 7, 0xFCFCFC); put(bx + 7, by - 7, 0xF0B040) } }
-            hit(FX_BUFFALO, x + 78, canal - 6, x + 140, canal + 8); val f = latestFx(FX_BUFFALO); if (f != null && t - f.start < 2) { bubble((x + 110).coerceIn(20, w - 20), canal - 20, "MOOO"); spot("buffalo") } } }
+            hit(FX_BUFFALO, x + 78, canal - 6, x + 140, canal + 8); val f = latestFx(FX_BUFFALO); if (f != null && t - f.start < 2) { bubble((x + 110).coerceIn(20, w - 20), canal - 20, "مووووو"); spot("buffalo") } } }
     }
 
     private fun waterWheel(x: Int, y: Int) {
@@ -146,7 +146,7 @@ class TrainWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
         rect(x - 1, y - 12, x + 1, y + 2, dk)
         for (k in 0..47) { val a = k * PI / 24; put(x + (kotlin.math.cos(a) * r).roundToInt(), y - 11 + (sin(a) * r).roundToInt(), wood); put(x + (kotlin.math.cos(a) * (r - 1)).roundToInt(), y - 11 + (sin(a) * (r - 1)).roundToInt(), dk) }
         for (k in 0..5) { val a = ang + k * PI / 3; line(x, y - 11, x + (kotlin.math.cos(a) * r).roundToInt(), y - 11 + (sin(a) * r).roundToInt(), wood); val px = x + (kotlin.math.cos(a) * (r + 1)).roundToInt(); val py = y - 11 + (sin(a) * (r + 1)).roundToInt(); rect(px - 1, py - 1, px + 1, py + 1, shade(0xB0643C, 0.08f)); if (py < y - 16) for (d in 1..4) if ((t * 9 + d + k).toInt() % 3 == 0) blend(px, py + d * 3, 0xD0F0FF, 0.7f) }
-        hit(FX_WHEEL, x - r, y - 26, x + r, y + 2); if (f != null && t - f.start < 2.2) { bubble(x.coerceIn(26, w - 26), y - 42, "CREEEAK"); spot("waterwheel") }
+        hit(FX_WHEEL, x - r, y - 26, x + r, y + 2); if (f != null && t - f.start < 2.2) { bubble(x.coerceIn(26, w - 26), y - 42, "زيييييق"); spot("waterwheel") }
     }
 
     private fun drawRoadside() {
@@ -162,7 +162,7 @@ class TrainWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
             else -> { val st = (t * 5).toInt() % 2; sprite(Sprites.DONKEY_CART, x, lane - 9, { ch -> when (ch) { 'A' -> shade(0x8A8078, 0.05f); 'P' -> shade(0xE8E0CC, 0.05f); 'K' -> shade(0x5A3E2A, 0.05f); 'B' -> shade(0x6AA048, 0.05f); 'O' -> 0x201C1C; else -> 0 } }, flip = true); if (st == 0) put(x + 26, lane + 3, shade(0xC2A87C, 0.1f)) }
         }
         if (night > 0.35f && kind != 2) for (d in 1..26) for (yy in -d / 8..d / 6) blend(x + (if (kind == 0) 17 else 38) + d, lane - 1 + yy, 0xFFE8B0, 0.22f * (1 - d / 27f))
-        hit(FX_RACE, x, lane - 11, x + 36, lane + 5); if (mad != null && t - mad.start < 2.4) { bubble((x + 16).coerceIn(30, w - 30), lane - 24, if (kind == 2) "NO HURRY" else "YALLA!"); spot("race") }
+        hit(FX_RACE, x, lane - 11, x + 36, lane + 5); if (mad != null && t - mad.start < 2.4) { bubble((x + 16).coerceIn(30, w - 30), lane - 24, if (kind == 2) "على مهلك" else "يلا!"); spot("race") }
         if (kind != 2) for (k in 0..3) { val p = (t * 1.2 + k / 4.0) % 1.0; disc((x - 2 - p * 16).roundToInt(), (lane + 2 - p * 5).roundToInt(), (1 + p * 3).toFloat(), shade(0xD8C49C, 0.1f), (0.3 * (1 - p)).toFloat()) }
     }
 
@@ -227,7 +227,7 @@ class TrainWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
         rect(lx + 60, y - 32, lx + 68, y - 27, steel); for (x in intArrayOf(lx + 12, lx + 27, lx + 42, lx + 110, lx + 125)) wheels(x)
         val f = latestFx(FX_WHISTLE); val e = if (f == null) 99.0 else t - f.start; val puff = if (e < 4) 9 else 5
         for (k in 0 until puff) { val p = (t * 0.5 + k / puff.toDouble()) % 1.0; disc((lx + 64 - p * (6 + speed * 1.5)).roundToInt(), (y - 34 - p * 30).roundToInt(), (2 + p * 7).toFloat(), shade(if (e < 4) 0x9098A0 else 0x707680, 0.2f), (0.38 * (1 - p)).toFloat()) }
-        hit(FX_WHISTLE, lx, y - 42, w, y + 8); if (e < 2.4) { bubble(min(w - 34, lx + 40), y - 62, "TOOOT TOOOT"); spot("whistle") }
+        hit(FX_WHISTLE, lx, y - 42, w, y + 8); if (e < 2.4) { bubble(min(w - 34, lx + 40), y - 62, "تووت تووت"); spot("whistle") }
     }
 
     // ---------- Towns ----------
@@ -250,7 +250,7 @@ class TrainWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
             for (k in 0..6) { val px = x - 150 + k * 47 + (rnd(k + n * 9, 2190) * 14).toInt(); if (rnd(k + n * 9, 2191) < 0.25f) continue; val y = p + 11 + k % 2 * 3; val c = shade(intArrayOf(0x3E6AA0, 0xE8E0CC, 0xB85A72, 0x5A8A5A, 0xE0A040)[Math.floorMod(k + n, 5)], 0f); val wave = halted && sin(t * 5 + k) > 0
                 rect(px - 2, y - 11, px + 2, y - 4, c); rect(px - 2, y - 3, px - 1, y, shade(0x303648, 0f)); rect(px + 1, y - 3, px + 2, y, shade(0x303648, 0f)); rect(px - 1, y - 15, px + 1, y - 12, shade(0xA87850, 0f)); rect(px - 1, y - 16, px + 1, y - 15, shade(if (k % 3 == 0) 0xE8D0D8 else 0x302420, 0f)); if (wave) rect(px + 3, y - 16, px + 3, y - 10, shade(0xA87850, 0f)); if (k % 3 == 1) { rect(px + 5, y - 5, px + 10, y, shade(0x8A5A3A, 0f)); rect(px + 6, y - 6, px + 9, y - 6, shade(0x5A3A24, 0f)) } }
             for (k in -1..1) { val lx = x + k * 96 + 20; rect(lx, p - 44, lx + 1, p + 10, shade(0x2E4A48, 0f)); rect(lx - 4, p - 46, lx + 5, p - 44, shade(0x2E4A48, 0f)); rect(lx - 2, p - 43, lx + 3, p - 42, if (night > 0.25f) 0xFFF0C0 else shade(0xF0F0E0, 0f)); if (night > 0.25f) for (q in 1..4) disc(lx, p - 41, q * 7f, 0xFFD890, 0.05f * night) }
-            if (halted && leaveAt - t < 2.4) bubble((x + 60).coerceIn(30, w - 40), p - 22, "ALL ABOARD!"); if (halted) spot("station")
+            if (halted && leaveAt - t < 2.4) bubble((x + 60).coerceIn(30, w - 40), p - 22, "اطلعوا يلا!"); if (halted) spot("station")
         }
     }
 
@@ -268,7 +268,7 @@ class TrainWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
             sprite(Sprites.TUKTUK, vx, y - 9, { ch -> when (ch) { 'K' -> 0x20202A; 'B' -> c; 'b' -> mix(c, 0, 0.2f); 'G' -> mix(0x304050, skyHor, 0.3f); 'O' -> 0x18181E; 'L' -> 0xFFF0C0; else -> 0 } }); rect(vx + 6, y - 6, vx + 8, y - 4, shade(0x5A3A5A, 0f)); rect(vx + 6, y - 8, vx + 8, y - 7, shade(0xA87850, 0f)) }
         val px = x + 38; for (dx in -72..0) rect(px + dx, rail + 15, px + dx, rail + 17, if ((dx + 72) / 7 % 2 == 0) shade(0xE03A30, 0f) else shade(0xF8F4EC, 0f)); rect(px, rail + 4, px + 2, rail + 28, shade(0x484C58, 0f))
         val on = (t * 2.4).toInt() % 2 == 0; for (d in 0..1) { val lit = (d == 0) == on; disc(px + 1, rail - 6 + d * 7, 2.8f, if (lit) 0xFF3020 else 0x501814); if (lit) disc(px + 1, rail - 6 + d * 7, 9f, 0xFF4030, 0.14f) }
-        if (sin(t * 1.4) > 0.6) bubble((x - 36).coerceIn(12, w - 12), rail + 10, "BEEP")
+        if (sin(t * 1.4) > 0.6) bubble((x - 36).coerceIn(12, w - 12), rail + 10, "بيب")
     }
 
     /** Children on the bank who wave at every train. */
@@ -276,7 +276,7 @@ class TrainWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
         if (night > 0.5f || weather.rain > 0.5f) return
         val f = latestFx(FX_KIDS); val wild = f != null && t - f.start < 4
         cells(1.1, 700, 40) { c, x -> for (k in 0..2) { val hop = if (wild) (abs(sin(t * 7 + k)) * 4).roundToInt() else 0; sprite(if ((t * 4 + k).toInt() % 2 == 0) Sprites.PERSON_WAVE else Sprites.PERSON, x + 300 + k * 9, y - 9 - hop - k % 2, { ch -> when (ch) { 'H' -> shade(0x2E2420, 0f); 'F' -> shade(0xA87850, 0f); 'S' -> shade(intArrayOf(0xE85A4A, 0xF0C040, 0x4A9AD0)[Math.floorMod(k + c, 3)], 0f); 'P' -> shade(0x3A4A6A, 0f); else -> 0 } }) }
-            hit(FX_KIDS, x + 298, y - 12, x + 326, y + 2); if (wild && t - f!!.start < 2.4 && x + 312 in 0..w) { bubble((x + 312).coerceIn(30, w - 30), y - 26, "HELLO TRAIN!"); spot("wavers") } }
+            hit(FX_KIDS, x + 298, y - 12, x + 326, y + 2); if (wild && t - f!!.start < 2.4 && x + 312 in 0..w) { bubble((x + 312).coerceIn(30, w - 30), y - 26, "أهلا يا قطر!"); spot("wavers") } }
     }
 
     // ---------- Close to us ----------

@@ -45,6 +45,9 @@ object News {
     }
 
     val releases = listOf(
+        Release(24, "2.6", "1 January 2027", RoadTripScene.OLD_CAIRO, listOf(
+            Stop("Now in Egyptian", "Everyone who talks in Sekka talks like home now, in Arabic letters. Tap a cat, a driver or the tram.", Show.World(Place.BAZAAR), 20.5),
+        )),
         Release(23, "2.5", "31 December 2026", RoadTripScene.CITY, listOf(
             Stop("Say hello", "Tap the people by the road and they call back. Tap a cat and it tells you what it thinks.", Show.Landscape(RoadTripScene.CITY), 17.0),
         )),

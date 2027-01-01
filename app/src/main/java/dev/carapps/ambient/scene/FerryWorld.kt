@@ -114,7 +114,7 @@ class FerryWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
         // Two flags once flew from the pylons; now it's pigeons.
         hit(FX_TEMPLE, x, y - 36, x + 106, y)
         if (x in 0..w - 60 && night > 0.5f) spot("philae")
-        val f = latestFx(FX_TEMPLE); if (f != null && t - f.start < 3) bubble((x + 50).coerceIn(30, w - 30), y - 48, "2300 YEARS OLD")
+        val f = latestFx(FX_TEMPLE); if (f != null && t - f.start < 3) bubble((x + 50).coerceIn(30, w - 30), y - 48, "عندي ٢٣٠٠ سنة")
     }
 
     // ---------- The river ----------
@@ -188,7 +188,7 @@ class FerryWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
             val tx = x - dir * (hl * 0.7).toInt(); rect(tx, y + b - 9, tx + 3, y + b - 3, shade(0x4A78B0, haze)); rect(tx, y + b - 12, tx + 3, y + b - 10, shade(0x9A6A48, haze)); rect(tx, y + b - 13, tx + 3, y + b - 13, shade(0xF4F0E4, haze))
             if (night > 0.3f) { disc(x + dir * 6, y + b - 7, 1.6f, 0xFFE090); disc(x + dir * 6, y + b - 7, 11f, 0xFFB850, 0.16f * night) }
             hit(FX_FELUCCA, (x - hl).toInt(), y - size, (x + hl).toInt(), y + 6)
-            val f = latestFx(FX_FELUCCA); if (f != null && t - f.start < 2.5 && abs(f.x - x) < hl + 30) { bubble(tx + 4, y + b - 24, "AHLAN!"); spot("felucca") }
+            val f = latestFx(FX_FELUCCA); if (f != null && t - f.start < 2.5 && abs(f.x - x) < hl + 30) { bubble(tx + 4, y + b - 24, "أهلا!"); spot("felucca") }
         }
     }
     private fun sailWidth(k: Int, size: Int) = (size * 0.62 * (1 - k / size.toDouble()) * (0.55 + 0.75 * k / size)).toInt()
@@ -318,7 +318,7 @@ class FerryWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
         val puffs = if (te < 2.5) 7 else 3
         for (k in 0 until puffs) { val p = ((t * 0.34 + k / puffs.toDouble()) % 1.0); val px = x + 7 - p * (18 + windKmh * 0.6) + sin(p * 6 + k) * 2; disc(px.roundToInt(), (y - 54 - p * 24).roundToInt(), (1.5 + p * 5).toFloat(), mix(c(0xE8E8E8), skyMid, 0.2f), (0.42 * (1 - p)).toFloat()) }
         hit(FX_TOOT, x, y - 52, x + 32, y - 2)
-        if (te < 2.0) { bubble(x + 24, y - 66, "TOOOT!"); if (toot != null) spot("captain") }
+        if (te < 2.0) { bubble(x + 24, y - 66, "توووت!"); if (toot != null) spot("captain") }
     }
 
     private fun drawGoat(x: Int, y: Int) {
@@ -330,7 +330,7 @@ class FerryWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.52f).toInt(), (h * 0.
         rect(x - 1, yy - 11, x + 12, yy - 5, w0); rect(x + 2, yy - 11, x + 6, yy - 7, br); put(x - 2, yy - 12, w0); put(x - 2, yy - 11, w0)
         rect(x + 12, yy - 15, x + 14, yy - 9, w0); rect(x + 13, yy - 17, x + 18, yy - 13, w0); rect(x + 17, yy - 13 + chew, x + 19, yy - 12 + chew, w0); put(x + 17, yy - 15, 0x181818); rect(x + 11, yy - 15, x + 12, yy - 14, br); put(x + 13, yy - 18, br); put(x + 12, yy - 19, br); put(x + 11, yy - 20, br); rect(x + 16, yy - 11 + chew, x + 16, yy - 9 + chew, c(0xD8CCB8))
         hit(FX_GOAT, x - 3, y - 20, x + 19, y)
-        if (e < 1.8) { bubble(x + 10, y - 34, "MAAA"); spot("goat") }
+        if (e < 1.8) { bubble(x + 10, y - 34, "ماااء"); spot("goat") }
     }
 
     private fun drawTeaTable(x: Int, y: Int) {

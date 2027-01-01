@@ -287,7 +287,7 @@ open class SeatWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.515f).toInt(), (h
             fun c(v: Int) = mul(v, mix(tint, 0xFFFFFF, 0.45f))
             for (k in 0..7) { val hw = intArrayOf(7, 9, 10, 10, 9, 7, 4, 3)[k]; rect(dx0 - hw, dy0 - k, dx0 + hw - (if (k > 4) 3 else 0), dy0 - k, c(if (k < 2) 0xE8B020 else 0xFFD63A)) }
             put(dx0 - 11, dy0 - 5, c(0xFFD63A)); put(dx0 - 11, dy0 - 6, c(0xFFD63A)); disc(dx0 + 4 + nod, dy0 - 12, 5f, c(0xFFD63A)); rect(dx0 + 9 + nod, dy0 - 12, dx0 + 12 + nod, dy0 - 11, c(0xF08030)); put(dx0 + 6 + nod, dy0 - 14, 0x201818); put(dx0 + 6 + nod, dy0 - 13, 0x201818)
-            hits.add(Hit(FX_DUCK, dx0 - 12, dy0 - 18, dx0 + 14, dy0)); val q = latestFx(FX_DUCK); if (q != null && t - q.start < 1.8) { bubble(dx0 + 6, dy0 - 30, "QUACK"); spot("quack") }
+            hits.add(Hit(FX_DUCK, dx0 - 12, dy0 - 18, dx0 + 14, dy0)); val q = latestFx(FX_DUCK); if (q != null && t - q.start < 1.8) { bubble(dx0 + 6, dy0 - 30, "واك واك"); spot("quack") }
         } else {
             // Sitting up on the dash, looking back at us.
             val dog = passenger == Passenger.DOG
@@ -308,7 +308,7 @@ open class SeatWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.515f).toInt(), (h
             }
             rect(hx - 3, hy + 2, hx + 3, hy + 5, pale); rect(hx - 1, hy + 2, hx + 1, hy + 3, if (dog) 0x201818 else c(0xE08080))
             if (dog && (t % 9) < 6) rect(hx, hy + 6, hx + 1, hy + 8, c(0xF07888))
-            hits.add(Hit(FX_DUCK, cx - 13, by - 30, cx + 13, by)); val q = latestFx(FX_DUCK); if (q != null && t - q.start < 1.8) { bubble(cx, by - 42, if (passenger == Passenger.DOG) "WOOF" else "MEOW"); spot("quack") }
+            hits.add(Hit(FX_DUCK, cx - 13, by - 30, cx + 13, by)); val q = latestFx(FX_DUCK); if (q != null && t - q.start < 1.8) { bubble(cx, by - 42, if (passenger == Passenger.DOG) "هو هو" else "مياو"); spot("quack") }
         }
     }
 
@@ -325,7 +325,7 @@ open class SeatWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.515f).toInt(), (h
         // A plain round badge: nothing copied, just a star.
         for (k in -5..5) { put(cx + k, cy, hi); put(cx, cy + k, hi) }; for (k in -3..3) { put(cx + k, cy + k, hi); put(cx + k, cy - k, hi) }
         hits.add(Hit(FX_HONK, cx - 34, cy - 34, cx + 34, cy + 34)); val q = latestFx(FX_HONK)
-        if (q != null && t - q.start < 1.2 || horn) bubble(w / 2 + 20, dash - 26, "BEEP BEEP")
+        if (q != null && t - q.start < 1.2 || horn) bubble(w / 2 + 20, dash - 26, "بيب بيب")
     }
 
     override fun tap(x: Float, y: Float) {

@@ -75,7 +75,7 @@ class CornicheWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.505f).toInt(), (h 
         block(qx - 34, qy - 12, qx + 36, qy - 1); block(qx - 20, qy - 25, qx + 22, qy - 11); block(qx - 24, qy - 27, qx - 17, qy - 9); block(qx + 18, qy - 27, qx + 25, qy - 9); block(qx - 6, qy - 32, qx + 8, qy - 25)
         for (x in qx - 12..qx + 14 step 6) rect(x, qy - 19, x + 1, qy - 16, if (night > 0.3f) 0xFFD890 else shade(0x5A4A3A, 0.3f)); rect(qx - 1, qy - 8, qx + 3, qy - 1, shade(0x4A3A30, 0.25f))
         rect(qx + 1, qy - 42, qx + 1, qy - 33, b); for (k in 0..6) { val wv = (sin(k * 0.7 - t * 5) * 0.8).roundToInt(); put(qx + 2 + k, qy - 42 + wv, shade(0xCE2B37, 0.1f)); put(qx + 2 + k, qy - 41 + wv, shade(0xF8F8F4, 0.1f)); put(qx + 2 + k, qy - 40 + wv, shade(0x202024, 0.1f)) }
-        hit(FX_FORT, qx - 34, qy - 34, qx + 36, qy); val f = latestFx(FX_FORT); if (f != null && t - f.start < 2.6) { bubble(qx, qy - 54, "BUILT IN 1477"); spot("qaitbay") }
+        hit(FX_FORT, qx - 34, qy - 34, qx + 36, qy); val f = latestFx(FX_FORT); if (f != null && t - f.start < 2.6) { bubble(qx, qy - 54, "اتبنيت سنة ١٤٧٧"); spot("qaitbay") }
     }
 
     private fun drawSea() {
@@ -122,7 +122,7 @@ class CornicheWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.505f).toInt(), (h 
         // The cat who knows what the bucket is for.
         val cxx = 134; val y = wall; val c = shade(0xF0A050, 0f); rect(cxx, y - 6, cxx + 5, y - 1, c); rect(cxx + 3, y - 10, cxx + 8, y - 6, c); put(cxx + 3, y - 11, c); put(cxx + 8, y - 11, c); put(cxx + 5, y - 8, 0x201818); put(cxx + 7, y - 8, 0x201818); val tail = if (sin(t * 1.7) > 0) 1 else 0; rect(cxx - 2, y - 3 - tail * 2, cxx - 1, y - 1 - tail, c)
         rect(cxx + 13, y - 5, cxx + 19, y - 1, shade(0x4A90C0, 0f)); rect(cxx + 13, y - 6, cxx + 19, y - 6, shade(0xE8E8E8, 0f))
-        hit(FX_CAT, cxx - 3, y - 12, cxx + 20, y); val f = latestFx(FX_CAT); if (f != null && t - f.start < 2) { bubble(cxx + 8, y - 26, "FISH?"); spot("corniche") }
+        hit(FX_CAT, cxx - 3, y - 12, cxx + 20, y); val f = latestFx(FX_CAT); if (f != null && t - f.start < 2) { bubble(cxx + 8, y - 26, "سمك؟"); spot("corniche") }
     }
 
     /** A wave meets the wall: up, over, and down on the pavement. */
@@ -173,7 +173,7 @@ class CornicheWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.505f).toInt(), (h 
         for (k in 0..3) { rect(x + 9 + k * 3, y - 14, x + 10 + k * 3, y - 12, shade(0xF8D050, 0f)); put(x + 9 + k * 3, y - 15, shade(0x7AA850, 0f)) }
         val fan = if ((t * 5).toInt() % 2 == 0) 0 else 2; rect(x + 2, y - 23, x + 7, y - 10, shade(0xE8E0CC, 0f)); rect(x + 3, y - 28, x + 6, y - 24, shade(0x8E6042, 0f)); rect(x + 2, y - 29, x + 7, y - 28, shade(0xC84838, 0f)); rect(x + 8, y - 19 + fan, x + 12, y - 16 + fan, shade(0xC8A060, 0f))
         for (k in 0..5) { val p = (t * 0.35 + k / 6.0) % 1.0; disc((x + 15 + p * (8 + windKmh * 0.5) + sin(p * 7 + k) * 2).roundToInt(), (y - 17 - p * 34).roundToInt(), (1 + p * 5).toFloat(), 0xE8E8EC, (0.30 * (1 - p)).toFloat()) }
-        hit(FX_CORN, x, y - 30, x + 23, y); val f = latestFx(FX_CORN); if (f != null && t - f.start < 2.2) { bubble(x + 10, y - 44, "DORA! HOT DORA!"); spot("corn") }
+        hit(FX_CORN, x, y - 30, x + 23, y); val f = latestFx(FX_CORN); if (f != null && t - f.start < 2.2) { bubble(x + 10, y - 44, "درة! درة سخنة!"); spot("corn") }
     }
 
     private fun drawCouple() {
@@ -191,7 +191,7 @@ class CornicheWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.505f).toInt(), (h 
             val body = if (taxi) 0x26262C else intArrayOf(0xE8E8E4, 0xB83A34, 0x3E6AA8)[Math.floorMod(n, 3)]; val low = if (taxi) 0xF0C030 else Px.mix(body, 0, 0.2f); val gl = mix(0x203044, skyHor, 0.3f)
             sprite(Sprites.SEDAN, x, y, { ch -> when (ch) { 'K' -> 0x1A1A22; 'B' -> shade(if (taxi) 0xF0C030 else body, 0f); 'b' -> shade(if (taxi) 0x26262C else low, 0f); 'G' -> gl; 'O' -> 0x16161C; 'T' -> 0xE03030; 'L' -> 0xFFF0C0; else -> 0 } })
             if (taxi) rect(x + 13, y - 2, x + 18, y - 1, shade(0xF8F4E8, 0f)); if (night > 0.35f) for (d in 1..34) for (yy in -d / 9..d / 7) blend(x + 32 + d, y + 6 + yy, 0xFFE8B0, 0.25f * (1 - d / 35f))
-            hit(FX_TAXI, x, y - 3, x + 34, y + 11); val f = latestFx(FX_TAXI); if (f != null && t - f.start < 1.5 && abs(f.x - x) < 80) { bubble(x + 16, y - 14, "TAXI?"); spot("alextaxi") } }
+            hit(FX_TAXI, x, y - 3, x + 34, y + 11); val f = latestFx(FX_TAXI); if (f != null && t - f.start < 1.5 && abs(f.x - x) < 80) { bubble(x + 16, y - 14, "تاكسي؟"); spot("alextaxi") } }
     }
 
     private fun drawTramStreet() {
@@ -213,7 +213,7 @@ class CornicheWorld(w: Int, h: Int) : PixelWorld(w, h, (h * 0.505f).toInt(), (h 
             for (wx in intArrayOf(x0 + 20, x0 + 34, x0 + 84, x0 + 98)) { disc(wx, y1 - 2, 4.5f, 0x20202A); put(wx, y1 - 2, 0x9098A4) }; rect(x0 + 118, y1 - 9, x0 + 124, y1 - 7, 0x30303A)
             line(x0 + 58, y1 - 49, x0 + 70, y1 - 60, shade(0x40444E, 0f)); line(x0 + 70, y1 - 60, x0 + 62, y1 - 66, shade(0x40444E, 0f)) }
         rect(x + 239, rail - 16, x + 242, rail - 13, 0xFFF0C0); hit(FX_TRAM, x, rail - 50, x + 242, rail); if (x in -100..w - 60) spot("tram")
-        if (f != null && t - f.start < 1.6) bubble((x + 120).coerceIn(40, w - 40), rail - 74, "DING DING")
+        if (f != null && t - f.start < 1.6) bubble((x + 120).coerceIn(40, w - 40), rail - 74, "دن دن")
     }
 
     private fun drawGulls() {
